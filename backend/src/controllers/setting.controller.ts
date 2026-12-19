@@ -5,7 +5,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 
 export class SettingController {
   static getSettings = asyncHandler(async (_req: Request, res: Response) => {
-    const settings = await SettingService.getSettings();
+    const settings = await SettingService.getPublicSettings();
     return ApiResponse.success({
       res,
       data: settings,

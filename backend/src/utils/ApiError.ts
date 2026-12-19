@@ -32,6 +32,10 @@ export class ApiError extends Error {
     return new ApiError(409, message);
   }
 
+  static tooManyRequests(message = 'Bạn thao tác quá nhanh, vui lòng thử lại sau') {
+    return new ApiError(429, message);
+  }
+
   static internal(message = 'Đã có lỗi hệ thống xảy ra, vui lòng thử lại sau') {
     return new ApiError(500, message);
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Calendar,
@@ -9,17 +9,46 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { formatDate } from '@/utils'
-import { mockBlogPosts, type BlogPost } from './blogData'
+import { contentService, type BlogPost } from '@/services'
+import { Seo } from '@/components/seo/Seo'
 
 export type { BlogPost }
 
 export const BlogPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [posts, setPosts] = useState<BlogPost[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
-  const featuredPost = mockBlogPosts.find((p) => p.isFeatured) || mockBlogPosts[0]
+  useEffect(() => {
+    let cancelled = false
+    contentService
+      .getBlogPosts({ limit: 100 })
+      .then((data) => {
+        if (!cancelled) setPosts(data)
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Không tải được bài viết')
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
-  const filteredPosts = mockBlogPosts.filter((post) => {
+  // Danh mục lấy từ chính dữ liệu bài viết, không viết cứng mã danh mục
+  const categories = useMemo(() => {
+    const map = new Map<string, string>()
+    posts.forEach((p) => map.set(p.category, p.categoryName))
+    return Array.from(map, ([id, name]) => ({ id, name }))
+  }, [posts])
+
+  const featuredPost = posts.find((p) => p.isFeatured) || posts[0]
+
+  const filteredPosts = posts.filter((post) => {
     const matchesCat =
       selectedCategory === 'all' || post.category === selectedCategory
     const q = searchQuery.toLowerCase().trim()
@@ -32,6 +61,7 @@ export const BlogPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12 animate-in fade-in duration-200">
+      <Seo title="Tin tức & Đánh giá công nghệ" />
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">
@@ -74,7 +104,7 @@ export const BlogPage: React.FC = () => {
               <span>BÀI VIẾT TIÊU ĐIỂM</span>
             </div>
 
-            <Link to={`/bai-viet/${featuredPost.slug}`}>
+            <Link to={`/tin-tuc/${featuredPost.slug}`}>
               <h2 className="text-xl sm:text-2xl font-black hover:text-indigo-300 transition-colors leading-tight">
                 {featuredPost.title}
               </h2>
@@ -86,7 +116,7 @@ export const BlogPage: React.FC = () => {
 
             <div className="flex items-center gap-3 pt-2 text-xs text-slate-400">
               <img
-                src={featuredPost.authorAvatar}
+                src={featuredPost.authorAvatar || undefined}
                 alt={featuredPost.authorName}
                 className="w-7 h-7 rounded-full object-cover ring-1 ring-white/20"
               />
@@ -99,7 +129,7 @@ export const BlogPage: React.FC = () => {
 
             <div className="pt-2">
               <Link
-                to={`/bai-viet/${featuredPost.slug}`}
+                to={`/tin-tuc/${featuredPost.slug}`}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-slate-900 font-bold text-xs hover:bg-slate-100 transition-colors shadow-sm"
               >
                 <span>Đọc bài viết đầy đủ</span>
@@ -123,42 +153,50 @@ export const BlogPage: React.FC = () => {
           >
             Tất cả bài viết
           </button>
-          <button
-            onClick={() => setSelectedCategory('review')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-              selectedCategory === 'review'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Đánh giá sản phẩm
-          </button>
-          <button
-            onClick={() => setSelectedCategory('news')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-              selectedCategory === 'news'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Tin công nghệ
-          </button>
-          <button
-            onClick={() => setSelectedCategory('tips')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-              selectedCategory === 'tips'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Thủ thuật & Mẹo hay
-          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+                selectedCategory === cat.id
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
         </div>
 
         <span className="text-xs text-slate-400">
           Hiển thị <strong>{filteredPosts.length}</strong> bài viết
         </span>
       </div>
+
+      {isLoading && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="rounded-3xl border border-slate-200/80 overflow-hidden animate-pulse">
+              <div className="aspect-video bg-slate-100" />
+              <div className="p-5 space-y-2">
+                <div className="h-3 w-1/3 bg-slate-100 rounded" />
+                <div className="h-4 w-full bg-slate-100 rounded" />
+                <div className="h-3 w-2/3 bg-slate-100 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!isLoading && loadError && (
+        <div className="p-6 text-center bg-rose-50 border border-rose-200 rounded-3xl text-xs text-rose-700">
+          {loadError}
+        </div>
+      )}
+
+      {!isLoading && !loadError && filteredPosts.length === 0 && (
+        <div className="p-10 text-center text-xs text-slate-500">Không tìm thấy bài viết phù hợp.</div>
+      )}
 
       {/* Articles Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -169,7 +207,7 @@ export const BlogPage: React.FC = () => {
           >
             <div>
               {/* Cover Image */}
-              <Link to={`/bai-viet/${post.slug}`} className="block relative aspect-video overflow-hidden bg-slate-100">
+              <Link to={`/tin-tuc/${post.slug}`} className="block relative aspect-video overflow-hidden bg-slate-100">
                 <img
                   src={post.coverImage}
                   alt={post.title}
@@ -191,7 +229,7 @@ export const BlogPage: React.FC = () => {
                   <span>{post.readTime}</span>
                 </div>
 
-                <Link to={`/bai-viet/${post.slug}`}>
+                <Link to={`/tin-tuc/${post.slug}`}>
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">
                     {post.title}
                   </h3>
@@ -207,7 +245,7 @@ export const BlogPage: React.FC = () => {
             <div className="p-5 pt-0 border-t border-slate-50 flex items-center justify-between mt-3">
               <div className="flex items-center gap-2">
                 <img
-                  src={post.authorAvatar}
+                  src={post.authorAvatar || undefined}
                   alt={post.authorName}
                   className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200"
                 />
@@ -215,7 +253,7 @@ export const BlogPage: React.FC = () => {
               </div>
 
               <Link
-                to={`/bai-viet/${post.slug}`}
+                to={`/tin-tuc/${post.slug}`}
                 className="text-xs font-bold text-indigo-600 group-hover:text-indigo-800 flex items-center gap-1"
               >
                 <span>Chi tiết</span>

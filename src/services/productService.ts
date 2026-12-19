@@ -108,6 +108,13 @@ function formatCategory(c: BackendCategoryRaw): Category {
 
 export const productService = {
   /**
+   * Đăng ký nhận email khi sản phẩm có hàng trở lại
+   */
+  async subscribeBackInStock(productId: string, email: string): Promise<void> {
+    await api.post(`/products/${productId}/notify-stock`, { email })
+  },
+
+  /**
    * Fetch paginated products with search, filter, and sorting
    */
   async getProducts(params?: FilterParams): Promise<PaginatedResult<Product>> {

@@ -24,6 +24,13 @@ export interface ProductReview {
   createdAt: string
   approved: boolean
   orderVerified: boolean
+  images?: string[]
+}
+
+export interface ReviewEligibility {
+  canReview: boolean
+  hasPurchased: boolean
+  hasReviewed: boolean
 }
 
 export interface Product {

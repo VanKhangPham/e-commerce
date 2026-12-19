@@ -17,6 +17,7 @@ import {
 import { useCartStore, useToastStore } from '@/store'
 import { couponService } from '@/services'
 import { formatCurrency } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const CartPage: React.FC = () => {
   const navigate = useNavigate()
@@ -37,8 +38,7 @@ export const CartPage: React.FC = () => {
 
   const summary = getSummary()
 
-  // Free shipping threshold: 2.000.000₫
-  const freeShippingThreshold = 2000000
+  const freeShippingThreshold = useCartStore((s) => s.shippingConfig.freeThreshold) || 1
   const remainingForFreeShipping = Math.max(0, freeShippingThreshold - summary.subtotal)
   const shippingProgress = Math.min(100, Math.round((summary.subtotal / freeShippingThreshold) * 100))
 
@@ -98,6 +98,7 @@ export const CartPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title="Giỏ hàng" noindex />
       {/* Breadcrumb & Title */}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

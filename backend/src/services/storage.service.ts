@@ -16,7 +16,7 @@ const imageExtensions: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-type ImageFolder = 'products' | 'avatars';
+type ImageFolder = 'products' | 'avatars' | 'reviews' | 'blog';
 
 function hasValidImageSignature(file: Express.Multer.File): boolean {
   if (file.mimetype === 'image/jpeg') {

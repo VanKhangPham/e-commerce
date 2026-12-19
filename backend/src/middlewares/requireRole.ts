@@ -10,7 +10,11 @@ export const requireRole = (...roles: Role[]) => {
 
     if (!roles.includes(req.user.role)) {
       return next(
-        ApiError.forbidden('Bạn không có quyền thực hiện hành động này (Yêu cầu quyền Quản trị viên)')
+        ApiError.forbidden(
+          roles.includes('STAFF')
+            ? 'Bạn không có quyền truy cập trang quản trị'
+            : 'Chỉ Quản trị viên mới được thực hiện thao tác này'
+        )
       );
     }
 

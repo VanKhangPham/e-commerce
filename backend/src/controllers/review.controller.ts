@@ -3,6 +3,7 @@ import { ReviewService } from '../services/review.service.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
+import { uploadImageToStorage } from '../services/storage.service.js';
 
 export class ReviewController {
   // Public: Get reviews for a product
@@ -45,5 +46,20 @@ export class ReviewController {
       message: result.message,
       data: null,
     });
+  });
+
+  // Authenticated user: kiểm tra quyền đánh giá
+  static getEligibility = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw ApiError.unauthorized();
+    const data = await ReviewService.getEligibility(req.user.id, req.params.productId);
+    return ApiResponse.success({ res, data });
+  });
+
+  // Authenticated user: upload ảnh đánh giá
+  static uploadImage = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw ApiError.unauthorized();
+    if (!req.file) throw ApiError.badRequest('Vui lòng chọn ảnh');
+    const { url } = await uploadImageToStorage(req.file, 'reviews');
+    return ApiResponse.created({ res, message: 'Tải ảnh thành công', data: { url } });
   });
 }

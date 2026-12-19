@@ -8,6 +8,8 @@ interface BackendUser {
   phone?: string | null
   avatar?: string | null
   role: string
+  emailVerified?: boolean
+  hasPassword?: boolean
   isBlocked?: boolean
   orderCount?: number
   totalSpent?: number
@@ -27,7 +29,13 @@ interface BackendUser {
 interface AuthResponse {
   user: BackendUser
   accessToken: string
-  refreshToken: string
+}
+
+export type AuthResult = { user: UserProfile; token: string }
+
+function mapRole(role?: string): UserRole {
+  const r = role?.toLowerCase()
+  return r === 'admin' ? 'admin' : r === 'staff' ? 'staff' : 'user'
 }
 
 function formatUserProfile(u: BackendUser): UserProfile {
@@ -37,7 +45,9 @@ function formatUserProfile(u: BackendUser): UserProfile {
     email: u.email,
     phone: u.phone || '',
     avatar: u.avatar || undefined,
-    role: (u.role?.toLowerCase() === 'admin' ? 'admin' : 'user') as UserRole,
+    role: mapRole(u.role),
+    emailVerified: u.emailVerified ?? true,
+    hasPassword: u.hasPassword ?? true,
     isBlocked: Boolean(u.isBlocked),
     orderCount: u.orderCount ?? 0,
     totalSpent: u.totalSpent ?? 0,
@@ -63,7 +73,7 @@ export const authService = {
     email: string,
     pass: string,
     expectedRole?: UserRole
-  ): Promise<{ user: UserProfile; token: string; refreshToken: string }> {
+  ): Promise<AuthResult> {
     const isAdmin = expectedRole === 'admin'
     const endpoint = isAdmin ? '/admin/auth/login' : '/auth/login'
 
@@ -76,7 +86,6 @@ export const authService = {
     return {
       user,
       token: res.data.accessToken,
-      refreshToken: res.data.refreshToken,
     }
   },
 
@@ -88,7 +97,7 @@ export const authService = {
     email: string
     password: string
     phone: string
-  }): Promise<{ user: UserProfile; token: string; refreshToken: string }> {
+  }): Promise<AuthResult> {
     const res = await api.post<AuthResponse>('/auth/register', {
       name: data.name.trim(),
       email: data.email.trim().toLowerCase(),
@@ -100,8 +109,25 @@ export const authService = {
     return {
       user,
       token: res.data.accessToken,
-      refreshToken: res.data.refreshToken,
     }
+  },
+
+  /**
+   * Đăng nhập Google (ID token) hoặc Facebook (access token)
+   */
+  async socialLogin(provider: 'google' | 'facebook', credential: string): Promise<AuthResult> {
+    const res = await api.post<AuthResponse>(`/auth/social/${provider}`, { credential })
+    return { user: formatUserProfile(res.data.user), token: res.data.accessToken }
+  },
+
+  async verifyEmail(token: string): Promise<string> {
+    const res = await api.post('/auth/verify-email', { token })
+    return res.message || 'Xác thực email thành công'
+  },
+
+  async resendVerification(): Promise<string> {
+    const res = await api.post('/auth/resend-verification')
+    return res.message || 'Đã gửi lại email xác thực'
   },
 
   /**
@@ -112,6 +138,14 @@ export const authService = {
       email: email.trim().toLowerCase(),
     })
     return true
+  },
+
+  /**
+   * Đặt lại mật khẩu bằng token nhận qua email
+   */
+  async resetPassword(token: string, newPassword: string): Promise<string> {
+    const res = await api.post('/auth/reset-password', { token, newPassword })
+    return res.message || 'Đặt lại mật khẩu thành công'
   },
 
   /**

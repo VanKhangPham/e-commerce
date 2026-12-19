@@ -11,8 +11,11 @@ interface CartState {
   appliedCoupon: Coupon | null
   isCartDrawerOpen: boolean
   isLoading: boolean
+  /** Phí ship & ngưỡng freeship lấy từ Cài đặt cửa hàng (backend vẫn tự tính lại khi đặt hàng) */
+  shippingConfig: { standardFee: number; freeThreshold: number }
 
   // Actions
+  setShippingConfig: (config: { standardFee: number; freeThreshold: number }) => void
   addItem: (product: Product, variant?: ProductVariant, quantity?: number) => void
   removeItem: (itemId: string) => void
   updateQuantity: (itemId: string, quantity: number) => void
@@ -94,6 +97,9 @@ export const useCartStore = create<CartState>((set, get) => ({
   items: loadInitialCart(),
   appliedCoupon: loadInitialCoupon(),
   isCartDrawerOpen: false,
+  shippingConfig: { standardFee: 30000, freeThreshold: 2000000 },
+
+  setShippingConfig: (config) => set({ shippingConfig: config }),
   isLoading: false,
 
   syncWithBackend: async () => {
@@ -238,11 +244,12 @@ export const useCartStore = create<CartState>((set, get) => ({
   closeCartDrawer: () => set({ isCartDrawerOpen: false }),
 
   getSummary: (): CartSummary => {
-    const { items, appliedCoupon } = get()
+    const { items, appliedCoupon, shippingConfig } = get()
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
-    // Base shipping fee: 30.000₫, free if subtotal >= 2.000.000₫ or cart empty
-    const shippingFee = items.length === 0 ? 0 : subtotal >= 2000000 ? 0 : 30000
+    // Miễn phí khi giỏ trống hoặc đạt ngưỡng freeship trong Cài đặt cửa hàng
+    const shippingFee =
+      items.length === 0 || subtotal >= shippingConfig.freeThreshold ? 0 : shippingConfig.standardFee
 
     let discountAmount = 0
     if (appliedCoupon && subtotal >= appliedCoupon.minOrderValue) {

@@ -5,6 +5,7 @@ import { productService } from '@/services'
 import type { Product, SortOption } from '@/types'
 import { ProductCard } from '@/components/product/ProductCard'
 import { ProductSkeleton } from '@/components/feedback/ProductSkeleton'
+import { Seo } from '@/components/seo/Seo'
 
 export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -63,6 +64,7 @@ export const SearchPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title={query ? `Tìm kiếm: ${query}` : 'Tìm kiếm'} noindex />
       {/* Header */}
       <div className="pb-6 border-b border-slate-200 mb-6">
         <div className="flex items-center gap-2 text-xs text-slate-400 mb-2">

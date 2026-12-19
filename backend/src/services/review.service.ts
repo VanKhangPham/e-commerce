@@ -1,6 +1,7 @@
 import { OrderStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
+import { getKeyFromPublicUrl } from './storage.service.js';
 
 export class ReviewService {
   // 1. Get approved reviews for a product
@@ -30,16 +31,33 @@ export class ReviewService {
       userAvatar: r.user.avatar,
       rating: r.rating,
       comment: r.comment,
+      images: r.images,
       approved: r.approved,
       orderVerified: r.orderVerified,
       createdAt: r.createdAt,
     }));
   }
 
+  // 1b. Người dùng có được đánh giá sản phẩm này không?
+  static async getEligibility(userId: string, productId: string) {
+    const [deliveredOrder, existing] = await Promise.all([
+      prisma.order.findFirst({
+        where: { userId, orderStatus: OrderStatus.DELIVERED, items: { some: { productId } } },
+        select: { id: true },
+      }),
+      prisma.review.findFirst({ where: { userId, productId }, select: { id: true } }),
+    ]);
+    return {
+      canReview: Boolean(deliveredOrder) && !existing,
+      hasPurchased: Boolean(deliveredOrder),
+      hasReviewed: Boolean(existing),
+    };
+  }
+
   // 2. Create Review (Customer) - checks purchase verification
   static async createReview(
     userId: string,
-    data: { productId: string; rating: number; comment: string }
+    data: { productId: string; rating: number; comment: string; images?: string[] }
   ) {
     const product = await prisma.product.findUnique({
       where: { id: data.productId },
@@ -60,17 +78,37 @@ export class ReviewService {
       },
     });
 
-    const isVerifiedPurchase = Boolean(deliveredOrder);
+    // Chỉ khách đã nhận hàng mới được đánh giá, tránh đánh giá ảo
+    if (!deliveredOrder) {
+      throw ApiError.forbidden('Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công');
+    }
 
-    // Create review
+    const existingReview = await prisma.review.findFirst({
+      where: { userId, productId: data.productId },
+      select: { id: true },
+    });
+    if (existingReview) {
+      throw ApiError.conflict('Bạn đã đánh giá sản phẩm này rồi. Bạn có thể chỉnh sửa đánh giá cũ');
+    }
+
+    // Ảnh chỉ được lấy từ kho lưu trữ của hệ thống (đã upload qua /reviews/upload)
+    const images = (data.images || []).filter((url) => getKeyFromPublicUrl(url)?.startsWith('reviews/'));
+    if (images.length !== (data.images || []).length) {
+      throw ApiError.badRequest('Ảnh đánh giá không hợp lệ');
+    }
+
+    // Đánh giá có ảnh cần quản trị viên duyệt trước khi hiển thị
+    const needsModeration = images.length > 0;
+
     const review = await prisma.review.create({
       data: {
         productId: data.productId,
         userId,
         rating: data.rating,
         comment: data.comment,
-        approved: true, // auto approve or moderator review
-        orderVerified: isVerifiedPurchase,
+        images,
+        approved: !needsModeration,
+        orderVerified: true,
       },
       include: {
         user: { select: { id: true, name: true, avatar: true } },
@@ -100,6 +138,7 @@ export class ReviewService {
       userAvatar: review.user.avatar,
       rating: review.rating,
       comment: review.comment,
+      images: review.images,
       approved: review.approved,
       orderVerified: review.orderVerified,
       createdAt: review.createdAt,

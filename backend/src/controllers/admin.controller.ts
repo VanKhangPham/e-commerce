@@ -127,8 +127,10 @@ export class AdminController {
   });
 
   static updateOrderStatus = asyncHandler(async (req: Request, res: Response) => {
-    const { status, note } = req.body;
-    const updated = await AdminService.updateOrderStatus(req.params.id, status as OrderStatus, note);
+    const { status, note, shippingCarrier, trackingCode } = req.body;
+    const shipping =
+      shippingCarrier !== undefined || trackingCode !== undefined ? { shippingCarrier, trackingCode } : undefined;
+    const updated = await AdminService.updateOrderStatus(req.params.id, status as OrderStatus, note, shipping);
     return ApiResponse.success({
       res,
       message: 'Cập nhật trạng thái đơn hàng thành công',

@@ -97,8 +97,12 @@ Hệ thống đã được nạp sẵn 2 tài khoản demo:
 | `npm run db:down` | Dừng Docker containers |
 | `npm run db:migrate` | Chạy Prisma migration phát triển |
 | `npm run db:seed` | Nạp dữ liệu mẫu tiếng Việt vào database |
+| `npm run db:seed:products-200` | Xem trước 200 sản phẩm demo mới (chưa ghi dữ liệu) |
+| `npm run db:seed:products-200 -- --apply` | Thêm tối đa 200 sản phẩm demo, bỏ qua slug đã tồn tại |
 | `npm run db:reset` | Xóa sạch database và chạy lại migrations + seed |
 | `npm run db:studio` | Khởi động Prisma Studio trực quan tại `http://localhost:5555` |
+
+Lệnh `db:seed:products-200` chỉ thêm dữ liệu tổng hợp, không xóa dữ liệu hiện có. Chạy trước ở chế độ xem trước; chỉ thêm `-- --apply` sau khi xác nhận kết nối đúng database. Các sản phẩm này là dữ liệu minh họa, không phải thông tin hàng hóa thật.
 
 ---
 
@@ -241,3 +245,157 @@ Dưới đây là bảng đối chiếu chi tiết giữa từng hàm trong tầ
 | `admin.service.ts` | `deleteReview(id)` | `/api/admin/reviews/:id` | `DELETE` |
 | `admin.service.ts` | `getSettings()` | `/api/admin/settings` | `GET` |
 | `admin.service.ts` | `updateSettings(data)` | `/api/admin/settings` | `PUT` |
+
+---
+
+## 🔐 Cấu Hình Bắt Buộc & Email
+
+Backend **không còn secret mặc định trong code**. Thiếu một trong các biến sau thì server dừng ngay khi khởi động:
+`DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`.
+
+Tạo JWT secret ngẫu nhiên:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Các biến tùy chọn mới:
+
+| Biến | Mô tả |
+|---|---|
+| `CLIENT_URL` | URL công khai của frontend, dùng cho link trong email. Mặc định là origin đầu tiên của `CLIENT_ORIGIN` |
+| `TRUST_PROXY` | Số reverse proxy đứng trước API (mặc định `1`), để rate limit lấy đúng IP client |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Gửi email đặt lại mật khẩu, xác nhận đơn và cập nhật trạng thái đơn. Để trống `SMTP_HOST` thì ở môi trường dev, nội dung email được in ra console |
+
+### Quên mật khẩu
+
+1. `POST /api/auth/forgot-password` tạo token ngẫu nhiên (DB chỉ lưu hash, hiệu lực 30 phút) và gửi link `CLIENT_URL/dat-lai-mat-khau?token=...`.
+2. `POST /api/auth/reset-password` với `{ token, newPassword }`. Token chỉ dùng được một lần, và mọi phiên đăng nhập cũ bị thu hồi.
+
+### Migration mới
+
+Sau khi pull code, chạy `npm run db:migrate:deploy` (hoặc `npm run db:migrate` khi dev) để tạo bảng `password_reset_tokens`.
+
+### Docker
+
+```bash
+docker build -t nova-backend ./backend
+docker run --env-file backend/.env -p 5000:5000 nova-backend
+```
+
+Container tự chạy `prisma migrate deploy` trước khi khởi động và có `HEALTHCHECK` gọi `/api/health` (endpoint này kiểm tra cả kết nối DB).
+
+---
+
+## 🆕 Tính Năng Bổ Sung (đợt 2)
+
+### Migration cần chạy
+
+```bash
+cd backend
+npm run db:migrate:deploy
+```
+
+Migration `20261218100000_features_batch` thêm: vai trò `STAFF`, xác thực email, đăng nhập Google/Facebook (`password` có thể null), mã vận đơn, ảnh đánh giá, bảng `newsletter_subscribers` (chuyển dữ liệu bản tin cũ từ `contact_messages` sang), báo khi có hàng, ngưỡng tồn kho và tài khoản ngân hàng VietQR. Tài khoản đã có được đánh dấu **đã xác thực email**.
+
+### Phân quyền
+
+| Quyền | ADMIN | STAFF |
+|---|:-:|:-:|
+| Đơn hàng, sản phẩm (thêm/sửa), đánh giá, liên hệ, bài viết, bản tin (xem) | ✅ | ✅ |
+| Xoá sản phẩm, danh mục, mã giảm giá, khoá khách hàng | ✅ | ❌ |
+| Cài đặt cửa hàng, quản lý nhân viên, đổi vai trò | ✅ | ❌ |
+
+### Kiểm thử
+
+```bash
+npm run test:unit   # unit + HTTP test, KHÔNG cần database (biến giả nằm trong vitest.config.ts)
+npm test            # e2e cũ, cần database thật
+```
+
+---
+
+## 💳 Thanh Toán VNPay & MoMo
+
+Khi chưa điền khoá, VNPay/MoMo **tự ẩn** khỏi trang thanh toán (kể cả khi bật trong Cài đặt), backend cũng từ chối tạo đơn với phương thức đó.
+
+**Luồng:** khách đặt đơn → backend tạo URL thanh toán (`POST /api/payments/:id/checkout`) → khách trả tiền trên cổng → cổng gọi **IPN** về backend (kiểm chữ ký HMAC + số tiền → `paymentStatus = PAID`) → khách quay về `/thanh-toan/ket-qua`. Trang kết quả cũng kiểm chữ ký và cập nhật đơn nếu IPN chưa tới, nên chạy localhost vẫn test được mà không cần IPN.
+
+| Endpoint | Ai gọi |
+|---|---|
+| `POST /api/payments/:id/checkout` | Khách (đăng nhập, đúng chủ đơn) |
+| `GET /api/payments/vnpay/ipn` | VNPay (server-to-server) |
+| `POST /api/payments/momo/ipn` | MoMo (server-to-server) |
+| `GET /api/payments/vnpay/verify`, `GET /api/payments/momo/verify` | Trang kết quả |
+
+### Bước 1: Lấy tài khoản VNPay Sandbox
+
+1. Vào **https://sandbox.vnpayment.vn/devreg/**, điền form đăng ký merchant test (tên website, URL có thể là `http://localhost:5173`, email thật của bạn).
+2. VNPay gửi email gồm **`vnp_TmnCode`** (mã website, 8 ký tự) và **`vnp_HashSecret`** (chuỗi bí mật), kèm tài khoản đăng nhập trang quản trị merchant sandbox và **thông tin thẻ test** (thẻ ngân hàng NCB, OTP).
+3. Điền vào `backend/.env`:
+   ```env
+   VNPAY_TMN_CODE=<vnp_TmnCode>
+   VNPAY_HASH_SECRET=<vnp_HashSecret>
+   VNPAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+   CLIENT_URL=http://localhost:5173
+   ```
+4. **IPN URL** (khuyến nghị, bắt buộc khi lên production): `https://<domain-api>/api/payments/vnpay/ipn`. Khai báo trong trang quản trị merchant sandbox; nếu không thấy mục này, gửi email cho bộ phận hỗ trợ tích hợp của VNPay kèm mã TmnCode.
+5. Test: đặt đơn chọn VNPay → chọn "Thẻ nội địa" → ngân hàng NCB → nhập thẻ test trong email → OTP.
+
+### Bước 2: Lấy tài khoản MoMo Test
+
+1. Vào **https://developers.momo.vn** → mục *Thanh toán / Payment* → *Quy trình tích hợp (Integration process)*. MoMo cung cấp bộ khoá dùng chung cho môi trường test (`partnerCode`, `accessKey`, `secretKey`) trong tài liệu / bộ Postman mẫu.
+2. Muốn có khoá riêng: đăng ký tài khoản doanh nghiệp tại **https://business.momo.vn** (M4B). Khoá production chỉ được cấp sau khi MoMo xác minh doanh nghiệp.
+3. Điền vào `backend/.env`:
+   ```env
+   MOMO_PARTNER_CODE=<partnerCode>
+   MOMO_ACCESS_KEY=<accessKey>
+   MOMO_SECRET_KEY=<secretKey>
+   MOMO_ENDPOINT=https://test-payment.momo.vn/v2/gateway/api/create
+   API_PUBLIC_URL=<URL công khai của API, dùng cho IPN>
+   ```
+4. MoMo **bắt buộc gửi `ipnUrl` có thể truy cập từ Internet**. Khi chạy localhost, dùng ngrok:
+   ```bash
+   ngrok http 5000
+   # Điền URL ngrok (vd https://abcd-1234.ngrok-free.app) vào API_PUBLIC_URL rồi khởi động lại backend
+   ```
+5. Test: đặt đơn chọn MoMo → trang MoMo hiện QR. Quét bằng **ứng dụng MoMo bản test (UAT)** hoặc dùng thẻ ATM test, theo hướng dẫn trong tài liệu MoMo. Giới hạn số tiền: 1.000₫ – 50.000.000₫.
+
+### Lên production
+
+- VNPay: đổi `VNPAY_URL=https://pay.vnpay.vn/vpcpay.html` cùng TmnCode/HashSecret thật, khai báo IPN URL production.
+- MoMo: đổi `MOMO_ENDPOINT=https://payment.momo.vn/v2/gateway/api/create` cùng khoá production.
+- `CLIENT_URL` và `API_PUBLIC_URL` phải là HTTPS.
+
+---
+
+## 🔑 Đăng Nhập Mạng Xã Hội
+
+Đặt biến ở **cả hai nơi**: backend kiểm tra token, frontend hiển thị nút. Thiếu biến thì nút không hiện.
+
+### Google
+
+1. https://console.cloud.google.com → tạo project → *APIs & Services* → *OAuth consent screen*: chọn **External**, điền tên app và email hỗ trợ.
+2. *Credentials* → *Create credentials* → **OAuth client ID** → loại **Web application**.
+3. **Authorized JavaScript origins**: `http://localhost:5173` và domain thật (vd `https://nova.vn`). Không cần redirect URI vì dùng Google Identity Services (nút đăng nhập trả về ID token).
+4. Copy *Client ID*:
+   - `backend/.env`: `GOOGLE_CLIENT_ID=...apps.googleusercontent.com`
+   - `.env` (frontend): `VITE_GOOGLE_CLIENT_ID=...` (cùng giá trị)
+
+### Facebook
+
+1. https://developers.facebook.com → *My Apps* → *Create App* → use case **Authenticate and request data from users with Facebook Login**.
+2. *App settings → Basic*: lấy **App ID** và **App Secret**; điền *App Domains*, *Privacy Policy URL*; thêm platform **Website** với Site URL.
+3. *Facebook Login → Settings*: thêm domain vào **Allowed Domains for the JavaScript SDK**. Facebook yêu cầu HTTPS (riêng `localhost` được phép khi app ở chế độ Development).
+4. Quyền `email` và `public_profile` có sẵn ở chế độ Development (chỉ tài khoản có vai trò trong app đăng nhập được). Chuyển app sang **Live** để mọi người dùng được.
+5. Điền:
+   - `backend/.env`: `FACEBOOK_APP_ID=...`, `FACEBOOK_APP_SECRET=...`
+   - `.env` (frontend): `VITE_FACEBOOK_APP_ID=...`
+
+Tài khoản đã có cùng email sẽ được liên kết tự động. Tài khoản tạo bằng mạng xã hội có thể **đặt mật khẩu** ở *Tài khoản → Đổi mật khẩu* để đăng nhập bằng email.
+
+---
+
+## 🍪 Refresh Token & Cookie
+
+Refresh token nằm trong cookie **httpOnly** `nova_rt` (path `/api/auth`), JavaScript không đọc được. Khi frontend và API ở **khác domain** (vd Vercel + Render), production mặc định `SameSite=None; Secure`, nên API phải chạy HTTPS và `CLIENT_ORIGIN` phải đúng origin của frontend.

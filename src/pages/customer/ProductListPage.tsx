@@ -18,6 +18,7 @@ import type { Category, FilterParams, Product, SortOption } from '@/types'
 import { ProductCard } from '@/components/product/ProductCard'
 import { ProductSkeleton } from '@/components/feedback/ProductSkeleton'
 import { formatCurrency } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const ProductListPage: React.FC = () => {
   const { slug } = useParams<{ slug?: string }>()
@@ -355,6 +356,7 @@ export const ProductListPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title={currentCategory ? currentCategory.name : isSaleParam ? 'Sản phẩm khuyến mãi' : 'Tất cả sản phẩm'} description={currentCategory?.description} />
       {/* Page Header / Breadcrumbs */}
       <div className="mb-6">
         <div className="flex items-center gap-2 text-xs text-slate-400 mb-2">

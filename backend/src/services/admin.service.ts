@@ -1,20 +1,32 @@
 import { OrderStatus, Prisma, Role, CouponType, VariantType } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { EmailService } from './email.service.js';
+import { NotificationService } from './notification.service.js';
+import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, createPaginationMeta } from '../utils/pagination.js';
 
 export class AdminService {
   // 1. Dashboard Statistics
   static async getDashboardStats() {
+    const settings = await prisma.storeSetting.findUnique({ where: { id: 'default' } });
+    const lowStockThreshold = settings?.lowStockThreshold ?? 5;
+
+    // 12 tháng gần nhất, tính từ đầu tháng của 11 tháng trước
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+
     const [
       totalOrders,
       totalProducts,
       totalCustomers,
       revenueResult,
-      deliveredOrders,
+      monthlyRows,
       recentOrders,
       topProducts,
-      categories,
+      categorySalesRows,
+      lowStockProducts,
+      pendingOrders,
     ] = await Promise.all([
       prisma.order.count(),
       prisma.product.count(),
@@ -23,10 +35,13 @@ export class AdminService {
         where: { orderStatus: { not: OrderStatus.CANCELLED } },
         _sum: { totalAmount: true },
       }),
-      prisma.order.findMany({
-        where: { orderStatus: { not: OrderStatus.CANCELLED } },
-        select: { createdAt: true, totalAmount: true },
-      }),
+      // Tổng hợp trong DB thay vì tải toàn bộ đơn hàng lên bộ nhớ
+      prisma.$queryRaw<Array<{ month: Date; revenue: bigint | number | null }>>`
+        SELECT date_trunc('month', "createdAt") AS month, SUM("totalAmount") AS revenue
+        FROM "orders"
+        WHERE "orderStatus" <> 'CANCELLED' AND "createdAt" >= ${from}
+        GROUP BY 1
+        ORDER BY 1`,
       prisma.order.findMany({
         take: 5,
         orderBy: { createdAt: 'desc' },
@@ -46,46 +61,42 @@ export class AdminService {
           stock: true,
         },
       }),
-      prisma.category.findMany({
-        include: {
-          _count: { select: { products: true } },
-          products: {
-            select: { soldCount: true, price: true },
-          },
-        },
+      prisma.$queryRaw<Array<{ name: string; sales: bigint | number | null; productCount: bigint | number }>>`
+        SELECT c."name" AS name, COALESCE(SUM(p."soldCount"), 0) AS sales, COUNT(p."id") AS "productCount"
+        FROM "categories" c
+        LEFT JOIN "products" p ON p."categoryId" = c."id"
+        GROUP BY c."id", c."name"
+        ORDER BY sales DESC`,
+      prisma.product.findMany({
+        where: { stock: { lte: lowStockThreshold } },
+        orderBy: { stock: 'asc' },
+        take: 10,
+        select: { id: true, name: true, thumbnail: true, stock: true, soldCount: true },
       }),
+      prisma.order.count({ where: { orderStatus: OrderStatus.PENDING } }),
     ]);
 
     const totalRevenue = revenueResult._sum.totalAmount || 0;
 
-    // Aggregate monthly revenue for the last 12 months
-    const monthlyRevenueMap: Record<string, number> = {};
-    const months = [
-      'T1', 'T2', 'T3', 'T4', 'T5', 'T6',
-      'T7', 'T8', 'T9', 'T10', 'T11', 'T12',
-    ];
-    months.forEach((m) => (monthlyRevenueMap[m] = 0));
-
-    deliveredOrders.forEach((o) => {
-      const monthIndex = new Date(o.createdAt).getMonth();
-      const monthKey = months[monthIndex];
-      monthlyRevenueMap[monthKey] = (monthlyRevenueMap[monthKey] || 0) + o.totalAmount;
+    // Điền đủ 12 tháng (tháng không có đơn = 0), nhãn kèm năm để không lẫn giữa các năm
+    const revenueByKey = new Map<string, number>();
+    monthlyRows.forEach((r) => {
+      const d = new Date(r.month);
+      revenueByKey.set(`${d.getFullYear()}-${d.getMonth()}`, Number(r.revenue ?? 0));
     });
-
-    const monthlyRevenue = months.map((month) => ({
-      month,
-      revenue: monthlyRevenueMap[month],
-    }));
-
-    // Sales by Category
-    const categorySales = categories.map((c) => {
-      const sales = c.products.reduce((acc, p) => acc + p.soldCount, 0);
+    const monthlyRevenue = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(from.getFullYear(), from.getMonth() + i, 1);
       return {
-        name: c.name,
-        sales,
-        productCount: c._count.products,
+        month: `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`,
+        revenue: revenueByKey.get(`${d.getFullYear()}-${d.getMonth()}`) ?? 0,
       };
     });
+
+    const categorySales = categorySalesRows.map((c) => ({
+      name: c.name,
+      sales: Number(c.sales ?? 0),
+      productCount: Number(c.productCount),
+    }));
 
     return {
       kpis: {
@@ -93,11 +104,15 @@ export class AdminService {
         totalOrders,
         totalCustomers,
         totalProducts,
+        pendingOrders,
+        lowStockCount: lowStockProducts.length,
       },
       monthlyRevenue,
       categorySales,
       topProducts,
       recentOrders,
+      lowStockProducts,
+      lowStockThreshold,
     };
   }
 
@@ -296,7 +311,7 @@ export class AdminService {
     const discountPercentage =
       originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
 
-    return prisma.$transaction(async (tx) => {
+    const updatedProduct = await prisma.$transaction(async (tx) => {
       // Re-create images if provided
       if (data.images) {
         await tx.productImage.deleteMany({ where: { productId: id } });
@@ -370,6 +385,15 @@ export class AdminService {
 
       return updated;
     });
+
+    // Hết hàng → có hàng: gửi email cho khách đã đăng ký "báo khi có hàng"
+    if (existing.stock <= 0 && updatedProduct.stock > 0) {
+      void NotificationService.notifyBackInStock(id).catch((err) =>
+        logger.error({ err, productId: id }, 'Gửi thông báo có hàng thất bại')
+      );
+    }
+
+    return updatedProduct;
   }
 
   static async deleteProduct(id: string) {
@@ -503,7 +527,8 @@ export class AdminService {
   static async updateOrderStatus(
     id: string,
     newStatus: OrderStatus,
-    note?: string
+    note?: string,
+    shipping?: { shippingCarrier?: string | null; trackingCode?: string | null }
   ) {
     const order = await prisma.order.findUnique({
       where: { id },
@@ -528,6 +553,33 @@ export class AdminService {
       throw ApiError.badRequest('Đơn hàng đã bị hủy, không thể kích hoạt lại trạng thái');
     }
 
+    const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
+      PENDING: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+      CONFIRMED: [OrderStatus.SHIPPING, OrderStatus.CANCELLED],
+      SHIPPING: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+      DELIVERED: [],
+      CANCELLED: [],
+    };
+
+    // Cho phép giữ nguyên trạng thái khi chỉ cập nhật mã vận đơn
+    const isSameStatus = order.orderStatus === newStatus;
+    if (isSameStatus && shipping) {
+      return prisma.order.update({
+        where: { id },
+        data: {
+          shippingCarrier: shipping.shippingCarrier ?? order.shippingCarrier,
+          trackingCode: shipping.trackingCode ?? order.trackingCode,
+        },
+        include: { items: true, timeline: { orderBy: { createdAt: 'asc' } } },
+      });
+    }
+
+    if (!allowedTransitions[order.orderStatus].includes(newStatus)) {
+      throw ApiError.badRequest(
+        `Không thể chuyển đơn hàng từ trạng thái ${order.orderStatus} sang ${newStatus}`
+      );
+    }
+
     // Default note mappings
     const statusNotes: Record<OrderStatus, string> = {
       PENDING: 'Đơn hàng ở trạng thái chờ xử lý',
@@ -539,7 +591,7 @@ export class AdminService {
 
     const finalNote = note || statusNotes[newStatus];
 
-    return prisma.$transaction(async (tx) => {
+    const updatedOrder = await prisma.$transaction(async (tx) => {
       // If transitioning to CANCELLED, restore stock
       if (newStatus === OrderStatus.CANCELLED) {
         for (const item of order.items) {
@@ -566,8 +618,11 @@ export class AdminService {
         where: { id },
         data: {
           orderStatus: newStatus,
+          ...(shipping?.shippingCarrier !== undefined && { shippingCarrier: shipping.shippingCarrier }),
+          ...(shipping?.trackingCode !== undefined && { trackingCode: shipping.trackingCode }),
           ...(newStatus === OrderStatus.DELIVERED && {
             paymentStatus: 'PAID',
+            paidAt: order.paidAt ?? new Date(),
           }),
           timeline: {
             create: {
@@ -584,6 +639,34 @@ export class AdminService {
 
       return updated;
     });
+
+    if (newStatus === OrderStatus.CANCELLED) {
+      // Hủy đơn hoàn kho: sản phẩm có thể vừa từ hết hàng thành còn hàng
+      for (const item of order.items) {
+        if (item.productId) void NotificationService.notifyBackInStock(item.productId).catch(() => {});
+      }
+    }
+
+    if (updatedOrder.customerEmail) {
+      const statusLabels: Record<OrderStatus, string> = {
+        PENDING: 'Chờ xử lý',
+        CONFIRMED: 'Đã xác nhận',
+        SHIPPING: 'Đang giao hàng',
+        DELIVERED: 'Đã giao hàng',
+        CANCELLED: 'Đã hủy',
+      };
+      const trackingNote =
+        newStatus === OrderStatus.SHIPPING && updatedOrder.trackingCode
+          ? ` (${updatedOrder.shippingCarrier || 'Mã vận đơn'}: ${updatedOrder.trackingCode})`
+          : '';
+      void EmailService.sendOrderStatusUpdate(
+        updatedOrder.customerEmail,
+        updatedOrder.orderNumber,
+        statusLabels[newStatus] + trackingNote
+      );
+    }
+
+    return updatedOrder;
   }
 
   // 5. Customers Management
@@ -893,6 +976,11 @@ export class AdminService {
     notifyOrderEmail?: boolean;
     notifyLowStock?: boolean;
     notifyAdminTelegram?: boolean;
+    lowStockThreshold?: number;
+    bankBin?: string | null;
+    bankName?: string | null;
+    bankAccountNumber?: string | null;
+    bankAccountName?: string | null;
   }) {
     return prisma.storeSetting.upsert({
       where: { id: 'default' },

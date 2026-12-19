@@ -14,7 +14,9 @@ import {
   Gift,
 } from 'lucide-react'
 import { useAuthStore, useToastStore } from '@/store'
+import { canAccessAdmin } from '@/types'
 import { registerSchema, type RegisterFormData } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate()
@@ -23,7 +25,7 @@ export const RegisterPage: React.FC = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      if (role === 'admin') {
+      if (canAccessAdmin(role)) {
         navigate('/admin/dashboard', { replace: true })
       } else {
         navigate('/tai-khoan', { replace: true })
@@ -60,7 +62,7 @@ export const RegisterPage: React.FC = () => {
     setErrorMessage(null)
     try {
       await registerUser(data.name, data.email, data.password, data.phone)
-      showToast('Đăng ký tài khoản NOVA thành công! Nhận ngay voucher 500.000₫.', 'success')
+      showToast('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.', 'success')
       navigate('/tai-khoan')
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Đăng ký không thành công'
@@ -71,6 +73,7 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-slate-50/50">
+      <Seo title="Đăng ký" noindex />
       <div className="max-w-md w-full">
         {/* Brand Header */}
         <div className="text-center mb-8">

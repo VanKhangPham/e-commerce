@@ -16,8 +16,10 @@ import {
   User,
   Shield,
 } from 'lucide-react'
-import { useAuthStore, useToastStore } from '@/store'
+import { useAuthStore, useToastStore, isDemoLoginEnabled } from '@/store'
+import { canAccessAdmin } from '@/types'
 import { loginSchema, type LoginFormData } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate()
@@ -34,7 +36,7 @@ export const AdminLoginPage: React.FC = () => {
   // Auto redirect if already logged in
   useEffect(() => {
     if (isAuthenticated) {
-      if (role === 'admin') {
+      if (canAccessAdmin(role)) {
         navigate('/admin/dashboard', { replace: true })
       } else {
         navigate('/', { replace: true })
@@ -45,7 +47,6 @@ export const AdminLoginPage: React.FC = () => {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -80,8 +81,6 @@ export const AdminLoginPage: React.FC = () => {
   const handleQuickDemoAdminLogin = async () => {
     setErrorMessage(null)
     try {
-      setValue('email', 'admin@nova.vn')
-      setValue('password', 'admin123')
       const user = await loginDemo('admin')
       handleRoleRedirect(user.role)
     } catch (err: unknown) {
@@ -93,8 +92,6 @@ export const AdminLoginPage: React.FC = () => {
   const handleQuickDemoCustomerLogin = async () => {
     setErrorMessage(null)
     try {
-      setValue('email', 'user@nova.vn')
-      setValue('password', 'user123')
       const user = await loginDemo('user')
       handleRoleRedirect(user.role)
     } catch (err: unknown) {
@@ -105,6 +102,7 @@ export const AdminLoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden font-sans">
+      <Seo title="Đăng nhập quản trị" noindex />
       {/* Background Tech Mesh Lighting */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-[140px] pointer-events-none" />
       <div className="absolute bottom-10 right-10 w-96 h-96 bg-sky-600/10 rounded-full blur-[120px] pointer-events-none" />
@@ -161,6 +159,7 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           {/* Quick Demo Accounts Banner */}
+          {(isDemoLoginEnabled('admin') || isDemoLoginEnabled('user')) && (
           <div className="p-4 bg-slate-950/80 border border-indigo-900/50 rounded-2xl space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
@@ -173,7 +172,7 @@ export const AdminLoginPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
+              {isDemoLoginEnabled('admin') && (<button
                 type="button"
                 onClick={handleQuickDemoAdminLogin}
                 disabled={isLoading}
@@ -183,14 +182,14 @@ export const AdminLoginPage: React.FC = () => {
                   <Shield className="w-3.5 h-3.5 text-white" />
                   <span>Admin (Bảng Quản Trị)</span>
                 </div>
-                <div className="text-[10px] text-indigo-200">admin@nova.vn</div>
+                <div className="text-[10px] text-indigo-200">Đăng nhập 1 chạm</div>
                 <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-white">
                   <Zap className="w-3 h-3 fill-white" />
                   <span>Vào Bảng Điều Khiển &rarr;</span>
                 </div>
-              </button>
+              </button>)}
 
-              <button
+              {isDemoLoginEnabled('user') && (<button
                 type="button"
                 onClick={handleQuickDemoCustomerLogin}
                 disabled={isLoading}
@@ -200,14 +199,15 @@ export const AdminLoginPage: React.FC = () => {
                   <User className="w-3.5 h-3.5 text-slate-400" />
                   <span>User (Giao Diện Khách)</span>
                 </div>
-                <div className="text-[10px] text-slate-400">user@nova.vn</div>
+                <div className="text-[10px] text-slate-400">Đăng nhập 1 chạm</div>
                 <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-emerald-400">
                   <Zap className="w-3 h-3 fill-emerald-400" />
                   <span>Chuyển về Shop &rarr;</span>
                 </div>
-              </button>
+              </button>)}
             </div>
           </div>
+          )}
 
           {/* Error Message */}
           {errorMessage && (
@@ -224,7 +224,7 @@ export const AdminLoginPage: React.FC = () => {
                 <input
                   type="email"
                   {...register('email')}
-                  placeholder="admin@nova.vn"
+                  placeholder="admin@cuahang.vn"
                   className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
                 />
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />

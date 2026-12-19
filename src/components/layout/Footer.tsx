@@ -11,16 +11,25 @@ import {
   Heart,
 } from 'lucide-react'
 import { useToastStore } from '@/store'
+import { contentService } from '@/services'
 
 export const Footer: React.FC = () => {
   const [email, setEmail] = useState('')
   const { showToast } = useToastStore()
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const [isSubscribing, setIsSubscribing] = useState(false)
+
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (email.trim()) {
-      showToast('Đăng ký nhận bản tin NOVA thành công! Cảm ơn bạn.', 'success')
+    if (!email.trim() || isSubscribing) return
+    setIsSubscribing(true)
+    try {
+      showToast(await contentService.subscribeNewsletter(email), 'success')
       setEmail('')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Đăng ký thất bại, vui lòng thử lại', 'error')
+    } finally {
+      setIsSubscribing(false)
     }
   }
 

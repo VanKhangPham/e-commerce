@@ -18,11 +18,12 @@ import {
   Laptop,
   Watch,
 } from 'lucide-react'
-import { productService } from '@/services'
+import { productService, contentService } from '@/services'
 import type { Category, Product } from '@/types'
 import { ProductCard } from '@/components/product/ProductCard'
 import { ProductSkeleton } from '@/components/feedback/ProductSkeleton'
 import { useToastStore } from '@/store'
+import { Seo } from '@/components/seo/Seo'
 
 const categoryIcons: Record<string, React.ElementType> = {
   'cat-1': Smartphone,
@@ -138,16 +139,20 @@ export const HomePage: React.FC = () => {
     loadData()
   }, [])
 
-  const handleNewsletterSubmit = (e: React.FormEvent) => {
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (newsletterEmail.trim()) {
-      showToast('Đăng ký nhận bản tin NOVA thành công! Voucher 500k đã gửi vào email.', 'success')
+    if (!newsletterEmail.trim()) return
+    try {
+      showToast(await contentService.subscribeNewsletter(newsletterEmail), 'success')
       setNewsletterEmail('')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Đăng ký thất bại, vui lòng thử lại', 'error')
     }
   }
 
   return (
     <div className="space-y-16 pb-16">
+      <Seo jsonLd={{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'NOVA Commerce', url: window.location.origin, potentialAction: { '@type': 'SearchAction', target: `${window.location.origin}/tim-kiem?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }} />
       {/* 1. HERO SLIDER BANNER */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
         <div className="relative rounded-3xl overflow-hidden shadow-2xl min-h-[460px] sm:min-h-[520px] flex items-center">

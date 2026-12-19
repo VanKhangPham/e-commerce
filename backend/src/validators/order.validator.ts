@@ -32,4 +32,6 @@ export const updateOrderStatusSchema = z.object({
     errorMap: () => ({ message: 'Trạng thái đơn hàng không hợp lệ' }),
   }),
   note: z.string().optional(),
+  shippingCarrier: z.string().trim().max(50).optional().nullable().transform((v) => (v === '' ? null : v)),
+  trackingCode: z.string().trim().max(100).optional().nullable().transform((v) => (v === '' ? null : v)),
 });

@@ -13,6 +13,9 @@ import {
   changePasswordSchema,
   updateProfileSchema,
   addressSchema,
+  socialLoginSchema,
+  socialProviderParamSchema,
+  verifyEmailSchema,
 } from '../validators/auth.validator.js';
 import { idParamSchema } from '../validators/common.validator.js';
 
@@ -23,6 +26,9 @@ router.post('/register', authLimiter, validate(registerSchema), AuthController.r
 router.post('/login', authLimiter, validate(loginSchema), AuthController.login);
 router.post('/refresh', validate(refreshTokenSchema), AuthController.refreshToken);
 router.post('/logout', AuthController.logout);
+router.post('/social/:provider', authLimiter, validate(socialProviderParamSchema, 'params'), validate(socialLoginSchema), AuthController.socialLogin);
+router.post('/verify-email', authLimiter, validate(verifyEmailSchema), AuthController.verifyEmail);
+router.post('/resend-verification', requireAuth, AuthController.resendVerification);
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), AuthController.forgotPassword);
 router.post('/reset-password', authLimiter, validate(resetPasswordSchema), AuthController.resetPassword);
 

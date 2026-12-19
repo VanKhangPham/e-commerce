@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
 } from 'lucide-react'
 import { useAuthStore, useCartStore, useWishlistStore, useToastStore } from '@/store'
+import { canAccessAdmin } from '@/types'
 import { productService } from '@/services'
 import type { Category, Product } from '@/types'
 import { formatCurrency } from '@/utils'
@@ -325,13 +326,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                     <p className="text-xs text-slate-500 truncate">{currentUser.email}</p>
                     <div className="mt-1.5">
                       <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700">
-                        {currentUser.role === 'admin' ? 'Quản trị viên' : 'Khách hàng thân thiết'}
+                        {currentUser.role === 'admin' ? 'Quản trị viên' : currentUser.role === 'staff' ? 'Nhân viên' : 'Khách hàng thân thiết'}
                       </span>
                     </div>
                   </div>
 
                   <div className="py-1">
-                    {currentUser.role === 'admin' && (
+                    {canAccessAdmin(currentUser.role) && (
                       <Link
                         to="/admin/dashboard"
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors"

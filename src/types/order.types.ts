@@ -58,4 +58,7 @@ export interface Order {
   createdAt: string
   updatedAt: string
   timeline: OrderTimelineEvent[]
+  shippingCarrier?: string
+  trackingCode?: string
+  paidAt?: string
 }

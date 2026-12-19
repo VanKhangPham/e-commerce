@@ -10,10 +10,12 @@ import {
 } from 'lucide-react'
 import { useAuthStore, useToastStore } from '@/store'
 import { authService } from '@/services'
-import { changePasswordSchema, type ChangePasswordFormData } from '@/utils'
+import { changePasswordSchema, setPasswordSchema, type ChangePasswordFormData } from '@/utils'
 
 export const ChangePasswordTab: React.FC = () => {
-  const { currentUser } = useAuthStore()
+  const { currentUser, refreshProfile } = useAuthStore()
+  // Tài khoản tạo bằng Google/Facebook chưa có mật khẩu
+  const hasPassword = currentUser?.hasPassword !== false
   const { showToast } = useToastStore()
 
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
@@ -27,7 +29,7 @@ export const ChangePasswordTab: React.FC = () => {
     reset,
     formState: { errors },
   } = useForm<ChangePasswordFormData>({
-    resolver: zodResolver(changePasswordSchema),
+    resolver: zodResolver(hasPassword ? changePasswordSchema : setPasswordSchema),
     defaultValues: {
       currentPassword: '',
       newPassword: '',
@@ -45,8 +47,9 @@ export const ChangePasswordTab: React.FC = () => {
         data.currentPassword,
         data.newPassword
       )
-      showToast('Đổi mật khẩu tài khoản thành công!', 'success')
+      showToast(hasPassword ? 'Đổi mật khẩu tài khoản thành công!' : 'Đã đặt mật khẩu cho tài khoản!', 'success')
       reset()
+      if (!hasPassword) void refreshProfile()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Đổi mật khẩu thất bại'
       showToast(msg, 'error')
@@ -59,7 +62,12 @@ export const ChangePasswordTab: React.FC = () => {
     <div className="space-y-6 max-w-xl animate-in fade-in duration-200">
       {/* Header */}
       <div>
-        <h2 className="text-xl font-black text-slate-900">Đổi Mật Khẩu</h2>
+        <h2 className="text-xl font-black text-slate-900">{hasPassword ? 'Đổi Mật Khẩu' : 'Đặt Mật Khẩu'}</h2>
+        {!hasPassword && (
+          <p className="text-xs text-indigo-600 mt-1">
+            Bạn đang đăng nhập bằng Google/Facebook. Đặt mật khẩu để có thể đăng nhập bằng email.
+          </p>
+        )}
         <p className="text-xs text-slate-500 mt-1">
           Để bảo vệ tài khoản, vui lòng không chia sẻ mật khẩu của bạn cho bất kỳ ai khác
         </p>
@@ -81,6 +89,7 @@ export const ChangePasswordTab: React.FC = () => {
       {/* Form */}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {/* Current Password */}
+        {hasPassword && (
         <div className="space-y-1">
           <label className="text-xs font-bold text-slate-700 block">Mật khẩu hiện tại *</label>
           <div className="relative">
@@ -103,6 +112,7 @@ export const ChangePasswordTab: React.FC = () => {
             <p className="text-[11px] text-rose-600">{errors.currentPassword.message}</p>
           )}
         </div>
+        )}
 
         {/* New Password */}
         <div className="space-y-1">

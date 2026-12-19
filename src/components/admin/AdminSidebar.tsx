@@ -9,6 +9,10 @@ import {
   Tag,
   Star,
   Settings,
+  Mail,
+  Newspaper,
+  FileText,
+  UserCog,
   ExternalLink,
   LogOut,
   X,
@@ -24,6 +28,8 @@ interface NavItem {
   name: string
   path: string
   icon: React.ElementType
+  /** Chỉ quản trị viên (ADMIN) thấy mục này; nhân viên (STAFF) bị ẩn */
+  adminOnly?: boolean
 }
 
 const navItems: NavItem[] = [
@@ -32,9 +38,13 @@ const navItems: NavItem[] = [
   { name: 'Quản lý danh mục', path: '/admin/danh-muc', icon: Layers },
   { name: 'Quản lý đơn hàng', path: '/admin/don-hang', icon: ShoppingBag },
   { name: 'Quản lý khách hàng', path: '/admin/khach-hang', icon: Users },
-  { name: 'Mã giảm giá (Coupons)', path: '/admin/ma-giam-gia', icon: Tag },
+  { name: 'Mã giảm giá (Coupons)', path: '/admin/ma-giam-gia', icon: Tag, adminOnly: true },
   { name: 'Quản lý đánh giá', path: '/admin/danh-gia', icon: Star },
-  { name: 'Cài đặt hệ thống', path: '/admin/cai-dat', icon: Settings },
+  { name: 'Tin nhắn liên hệ', path: '/admin/lien-he', icon: Mail },
+  { name: 'Bản tin (Newsletter)', path: '/admin/ban-tin', icon: Newspaper },
+  { name: 'Bài viết (Blog)', path: '/admin/bai-viet', icon: FileText },
+  { name: 'Nhân viên & phân quyền', path: '/admin/nhan-vien', icon: UserCog, adminOnly: true },
+  { name: 'Cài đặt hệ thống', path: '/admin/cai-dat', icon: Settings, adminOnly: true },
 ]
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) => {
@@ -94,7 +104,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) =
           <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
             Điều hành & Nghiệp vụ
           </p>
-          {navItems.map((item) => {
+          {navItems
+            .filter((item) => !item.adminOnly || currentUser?.role === 'admin')
+            .map((item) => {
             const Icon = item.icon
             const isActive =
               location.pathname === item.path ||

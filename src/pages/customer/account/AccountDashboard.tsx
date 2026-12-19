@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   User,
@@ -9,6 +9,7 @@ import {
   LogOut,
   ChevronRight,
   ShieldCheck,
+  MailWarning,
 } from 'lucide-react'
 import { useAuthStore, useWishlistStore, useToastStore } from '@/store'
 import { ProfileTab } from './ProfileTab'
@@ -16,6 +17,8 @@ import { OrdersTab } from './OrdersTab'
 import { AddressesTab } from './AddressesTab'
 import { WishlistTab } from './WishlistTab'
 import { ChangePasswordTab } from './ChangePasswordTab'
+import { Seo } from '@/components/seo/Seo'
+import { authService } from '@/services'
 
 export const AccountDashboard: React.FC = () => {
   const location = useLocation()
@@ -23,6 +26,19 @@ export const AccountDashboard: React.FC = () => {
   const { currentUser, logout } = useAuthStore()
   const { wishlistIds } = useWishlistStore()
   const { showToast } = useToastStore()
+  const [isResending, setIsResending] = useState(false)
+
+  const handleResendVerification = async () => {
+    setIsResending(true)
+    try {
+      const message = await authService.resendVerification()
+      showToast(message || 'Đã gửi lại email xác thực. Vui lòng kiểm tra hộp thư.', 'success')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể gửi email lúc này', 'error')
+    } finally {
+      setIsResending(false)
+    }
+  }
 
   // Determine active tab from pathname
   const path = location.pathname
@@ -83,12 +99,35 @@ export const AccountDashboard: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title="Tài khoản của tôi" noindex />
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-xs text-slate-400 mb-6">
         <Link to="/" className="hover:text-slate-700">Trang chủ</Link>
         <span>/</span>
         <span className="text-slate-900 font-semibold">Tài khoản của tôi</span>
       </div>
+
+      {currentUser && currentUser.emailVerified === false && (
+        <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-2.5 text-amber-800">
+            <MailWarning className="w-5 h-5 shrink-0" />
+            <div>
+              <p className="font-bold">Email của bạn chưa được xác thực</p>
+              <p className="text-amber-700">
+                Chúng tôi đã gửi liên kết xác thực tới <b>{currentUser.email}</b>. Xác thực để nhận thông báo đơn hàng
+                và khôi phục mật khẩu an toàn.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleResendVerification}
+            disabled={isResending}
+            className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 disabled:opacity-50 whitespace-nowrap"
+          >
+            {isResending ? 'Đang gửi...' : 'Gửi lại email'}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Account Navigation Sidebar */}

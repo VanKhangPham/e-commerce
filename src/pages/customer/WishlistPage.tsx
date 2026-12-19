@@ -6,6 +6,7 @@ import { productService } from '@/services'
 import type { Product } from '@/types'
 import { ProductCard } from '@/components/product/ProductCard'
 import { ProductSkeleton } from '@/components/feedback/ProductSkeleton'
+import { Seo } from '@/components/seo/Seo'
 
 export const WishlistPage: React.FC = () => {
   const { wishlistIds, clearWishlist } = useWishlistStore()
@@ -40,6 +41,7 @@ export const WishlistPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title="Sản phẩm yêu thích" noindex />
       {/* Header */}
       <div className="pb-6 border-b border-slate-200 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

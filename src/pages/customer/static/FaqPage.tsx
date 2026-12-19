@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Search,
 } from 'lucide-react'
+import { Seo } from '@/components/seo/Seo'
 
 interface FaqItem {
   question: string
@@ -90,6 +91,7 @@ export const FaqPage: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12 animate-in fade-in duration-200">
+      <Seo title="Câu hỏi thường gặp" />
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">

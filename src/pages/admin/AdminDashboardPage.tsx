@@ -11,6 +11,7 @@ import {
   Clock,
   Users,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react'
 import {
   AreaChart,
@@ -75,8 +76,11 @@ export const AdminDashboardPage: React.FC = () => {
   }))
   const topProducts = stats?.topProducts ?? []
 
-  // Count pending orders from the fetched recent orders
-  const pendingOrdersCount = recentOrders.filter((o) => o.orderStatus === 'pending').length
+  // Ưu tiên số liệu tính ở backend (toàn bộ đơn), fallback về danh sách đã tải
+  const pendingOrdersCount =
+    stats?.kpis.pendingOrders ?? recentOrders.filter((o) => o.orderStatus === 'pending').length
+  const lowStockProducts = stats?.lowStockProducts ?? []
+  const lowStockThreshold = stats?.lowStockThreshold ?? 5
 
   // Find leading category
   const leadingCategory = categorySalesData.length > 0
@@ -226,7 +230,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Biểu Đồ Doanh Thu 2026</h2>
+              <h2 className="text-base font-bold text-slate-900">Biểu Đồ Doanh Thu</h2>
               <p className="text-xs text-slate-400">Xu hướng doanh thu bán hàng 12 tháng gần nhất (VNĐ)</p>
             </div>
             <div className="flex items-center gap-2">
@@ -256,7 +260,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <Tooltip
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     formatter={(val: any) => [formatCurrency(Number(val) || 0), 'Doanh thu']}
-                    labelFormatter={(lbl) => `Tháng ${lbl}`}
+                    labelFormatter={(lbl) => `Tháng ${String(lbl).replace(/^T/, '')}`}
                     contentStyle={{
                       backgroundColor: '#0f172a',
                       border: 'none',
@@ -330,6 +334,49 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Low stock alert */}
+      {lowStockProducts.length > 0 && (
+        <div className="bg-white rounded-3xl border border-amber-200 p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Sắp Hết Hàng ({stats?.kpis.lowStockCount ?? lowStockProducts.length})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Sản phẩm còn ≤ {lowStockThreshold} chiếc. Đổi ngưỡng trong Cài đặt cửa hàng.
+                </p>
+              </div>
+            </div>
+            <Link to="/admin/san-pham" className="text-xs font-bold text-indigo-600 hover:underline whitespace-nowrap">
+              Nhập thêm hàng →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {lowStockProducts.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200">
+                <img
+                  src={p.thumbnail}
+                  alt={p.name}
+                  className="w-10 h-10 rounded-xl object-contain bg-slate-50 border flex-shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate" title={p.name}>
+                    {p.name}
+                  </p>
+                  <p className={`text-[11px] font-bold ${p.stock === 0 ? 'text-rose-600' : 'text-amber-600'}`}>
+                    {p.stock === 0 ? 'Hết hàng' : `Còn ${p.stock}`}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tables Row: Recent Orders (7 cols) + Top Selling Products (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

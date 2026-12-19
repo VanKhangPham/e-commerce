@@ -16,8 +16,21 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
 });
 
+// Refresh token nằm trong cookie httpOnly; body chỉ còn để tương thích ngược
 export const refreshTokenSchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token không được để trống'),
+  refreshToken: z.string().min(1).optional(),
+});
+
+export const socialProviderParamSchema = z.object({
+  provider: z.enum(['google', 'facebook'], { errorMap: () => ({ message: 'Nhà cung cấp đăng nhập không hợp lệ' }) }),
+});
+
+export const socialLoginSchema = z.object({
+  credential: z.string().min(10, 'Thiếu thông tin xác thực từ nhà cung cấp'),
+});
+
+export const verifyEmailSchema = z.object({
+  token: z.string().min(10, 'Mã xác thực không hợp lệ'),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -30,7 +43,8 @@ export const resetPasswordSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
+  // Tài khoản Google/Facebook chưa có mật khẩu được để trống (service kiểm tra lại)
+  currentPassword: z.string().max(200).optional().default(''),
   newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự'),
 });
 

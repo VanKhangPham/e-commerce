@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -16,10 +16,12 @@ import {
   DollarSign,
 } from 'lucide-react'
 import { useCartStore, useAuthStore, useToastStore } from '@/store'
-import { orderService } from '@/services'
+import { orderService, contentService, paymentService } from '@/services'
+import type { PublicStoreSettings } from '@/services/contentService'
 import { checkoutSchema, type CheckoutFormData } from '@/utils'
 import { formatCurrency } from '@/utils'
 import type { PaymentMethod } from '@/types'
+import { Seo } from '@/components/seo/Seo'
 
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate()
@@ -41,6 +43,7 @@ export const CheckoutPage: React.FC = () => {
     handleSubmit,
     watch,
     setValue,
+    trigger,
     formState: { errors },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
@@ -58,6 +61,62 @@ export const CheckoutPage: React.FC = () => {
   })
 
   const selectedPaymentMethod = watch('paymentMethod')
+
+  // Phương thức thanh toán đang bật (Cài đặt cửa hàng + cổng đã cấu hình ở backend)
+  const [storeSettings, setStoreSettings] = useState<PublicStoreSettings | null>(null)
+  useEffect(() => {
+    contentService
+      .getStoreSettings()
+      .then(setStoreSettings)
+      .catch(() => setStoreSettings(null))
+  }, [])
+
+  const isMethodEnabled = (method: PaymentMethod): boolean => {
+    if (!storeSettings) return method === 'cod' || method === 'banking'
+    return {
+      cod: storeSettings.enableCOD,
+      banking: storeSettings.enableBanking,
+      momo: storeSettings.enableMoMo,
+      vnpay: storeSettings.enableVNPay,
+    }[method]
+  }
+
+  // Nếu phương thức đang chọn bị tắt, tự chuyển sang phương thức khả dụng đầu tiên
+  useEffect(() => {
+    if (!storeSettings) return
+    const enabled = (['cod', 'banking', 'vnpay', 'momo'] as PaymentMethod[]).filter((m) =>
+      ({ cod: storeSettings.enableCOD, banking: storeSettings.enableBanking, momo: storeSettings.enableMoMo, vnpay: storeSettings.enableVNPay })[m]
+    )
+    if (enabled.length > 0 && !enabled.includes(selectedPaymentMethod as PaymentMethod)) {
+      setValue('paymentMethod', enabled[0])
+    }
+  }, [storeSettings, selectedPaymentMethod, setValue])
+
+  const hasBankInfo = Boolean(storeSettings?.bankAccountNumber)
+
+  const SHIPPING_FIELDS = ['fullName', 'phone', 'email', 'province', 'district', 'ward', 'addressDetail'] as const
+
+  // Chỉ sang bước sau khi thông tin giao hàng hợp lệ
+  const goToStep = async (step: 1 | 2 | 3) => {
+    if (step > 1 && !(await trigger(SHIPPING_FIELDS))) {
+      setCurrentStep(1)
+      showToast('Vui lòng kiểm tra lại thông tin giao hàng', 'error')
+      return
+    }
+    setCurrentStep(step)
+  }
+
+  // Khi bấm xác nhận mà form còn lỗi: quay về bước có lỗi và báo cho khách thay vì im lặng
+  const onInvalidOrder = (formErrors: Partial<Record<keyof CheckoutFormData, unknown>>) => {
+    const hasShippingError = SHIPPING_FIELDS.some((f) => f in formErrors)
+    setCurrentStep(hasShippingError ? 1 : 2)
+    showToast(
+      hasShippingError
+        ? 'Thông tin giao hàng chưa hợp lệ, vui lòng kiểm tra lại'
+        : 'Vui lòng chọn phương thức thanh toán',
+      'error'
+    )
+  }
 
   if (items.length === 0) {
     return (
@@ -108,7 +167,8 @@ export const CheckoutPage: React.FC = () => {
         },
         items: orderItems,
         paymentMethod: data.paymentMethod as PaymentMethod,
-        paymentStatus: data.paymentMethod === 'cod' ? 'pending' : 'paid',
+        // Trạng thái thanh toán do backend quyết định (VNPay/MoMo cập nhật qua IPN)
+        paymentStatus: 'pending',
         orderStatus: 'pending',
         subtotal: summary.subtotal,
         discountAmount: summary.discountAmount,
@@ -119,10 +179,25 @@ export const CheckoutPage: React.FC = () => {
       })
 
       clearCart()
-      showToast('Đặt hàng thành công! Cảm ơn bạn đã mua sắm tại NOVA.', 'success')
+
+      // Thanh toán online: chuyển khách sang cổng VNPay/MoMo
+      if (data.paymentMethod === 'vnpay' || data.paymentMethod === 'momo') {
+        try {
+          const payUrl = await paymentService.createCheckout(created.id)
+          window.location.href = payUrl
+          return
+        } catch (err) {
+          showToast(
+            `${err instanceof Error ? err.message : 'Không thể mở cổng thanh toán'}. Bạn có thể thanh toán lại trong mục Đơn hàng.`,
+            'error'
+          )
+        }
+      } else {
+        showToast('Đặt hàng thành công! Cảm ơn bạn đã mua sắm tại NOVA.', 'success')
+      }
       navigate(`/thanh-toan/thanh-cong?orderNumber=${created.orderNumber}`)
-    } catch {
-      showToast('Có lỗi xảy ra trong quá trình đặt hàng, vui lòng thử lại', 'error')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Có lỗi xảy ra trong quá trình đặt hàng, vui lòng thử lại', 'error')
     } finally {
       setIsSubmitting(false)
     }
@@ -130,6 +205,7 @@ export const CheckoutPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo title="Thanh toán" noindex />
       {/* Checkout Progress Stepper */}
       <div className="mb-10 max-w-2xl mx-auto">
         <div className="flex items-center justify-between relative">
@@ -157,7 +233,8 @@ export const CheckoutPage: React.FC = () => {
           {/* Step 2 */}
           <div className="relative z-10 flex flex-col items-center">
             <button
-              onClick={() => setCurrentStep(2)}
+              type="button"
+              onClick={() => goToStep(2)}
               className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
                 currentStep >= 2
                   ? 'bg-slate-900 text-white shadow-md'
@@ -172,7 +249,8 @@ export const CheckoutPage: React.FC = () => {
           {/* Step 3 */}
           <div className="relative z-10 flex flex-col items-center">
             <button
-              onClick={() => setCurrentStep(3)}
+              type="button"
+              onClick={() => goToStep(3)}
               className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
                 currentStep === 3
                   ? 'bg-slate-900 text-white shadow-md'
@@ -186,7 +264,7 @@ export const CheckoutPage: React.FC = () => {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmitOrder)}>
+      <form onSubmit={handleSubmit(onSubmitOrder, onInvalidOrder)}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Form Area: 8 Columns */}
           <div className="lg:col-span-8 space-y-6">
@@ -345,7 +423,7 @@ export const CheckoutPage: React.FC = () => {
                 <div className="pt-4 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => setCurrentStep(2)}
+                    onClick={() => goToStep(2)}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors shadow-sm"
                   >
                     <span>Tiếp tục: Chọn phương thức thanh toán</span>
@@ -369,6 +447,7 @@ export const CheckoutPage: React.FC = () => {
 
                 <div className="space-y-3">
                   {/* Option 1: COD */}
+                  {isMethodEnabled('cod') && (
                   <label
                     className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
                       selectedPaymentMethod === 'cod'
@@ -397,8 +476,10 @@ export const CheckoutPage: React.FC = () => {
                       </p>
                     </div>
                   </label>
+                  )}
 
                   {/* Option 2: Banking Transfer */}
+                  {isMethodEnabled('banking') && (
                   <label
                     className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
                       selectedPaymentMethod === 'banking'
@@ -420,20 +501,30 @@ export const CheckoutPage: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
-                        Chuyển khoản qua số tài khoản ngân hàng Vietcombank / Techcombank / MB Bank.
+                        {hasBankInfo
+                          ? `Chuyển khoản tới tài khoản ${storeSettings?.bankName || 'ngân hàng'} của cửa hàng.`
+                          : 'Thông tin chuyển khoản sẽ được gửi sau khi đặt hàng.'}
                       </p>
-                      {selectedPaymentMethod === 'banking' && (
+                      {selectedPaymentMethod === 'banking' && hasBankInfo && (
                         <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1">
-                          <p><strong>Ngân hàng:</strong> Techcombank (Chi nhánh Sài Gòn)</p>
-                          <p><strong>Số tài khoản:</strong> 1903 8888 9999</p>
-                          <p><strong>Chủ tài khoản:</strong> CÔNG TY CỔ PHẦN CÔNG NGHỆ NOVA</p>
-                          <p className="text-indigo-600 font-medium">Nội dung CK: [Số Điện Thoại] NOVA</p>
+                          {storeSettings?.bankName && (
+                            <p><strong>Ngân hàng:</strong> {storeSettings.bankName}</p>
+                          )}
+                          <p><strong>Số tài khoản:</strong> {storeSettings?.bankAccountNumber}</p>
+                          {storeSettings?.bankAccountName && (
+                            <p><strong>Chủ tài khoản:</strong> {storeSettings.bankAccountName}</p>
+                          )}
+                          <p className="text-indigo-600 font-medium">
+                            Nội dung CK: mã đơn hàng (hiển thị kèm mã QR sau khi đặt hàng)
+                          </p>
                         </div>
                       )}
                     </div>
                   </label>
+                  )}
 
                   {/* Option 3: MoMo */}
+                  {isMethodEnabled('momo') && (
                   <label
                     className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
                       selectedPaymentMethod === 'momo'
@@ -459,8 +550,10 @@ export const CheckoutPage: React.FC = () => {
                       </p>
                     </div>
                   </label>
+                  )}
 
                   {/* Option 4: VNPAY */}
+                  {isMethodEnabled('vnpay') && (
                   <label
                     className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
                       selectedPaymentMethod === 'vnpay'
@@ -489,6 +582,7 @@ export const CheckoutPage: React.FC = () => {
                       </p>
                     </div>
                   </label>
+                  )}
                 </div>
 
                 <div className="pt-4 flex items-center justify-between">
@@ -503,7 +597,7 @@ export const CheckoutPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setCurrentStep(3)}
+                    onClick={() => goToStep(3)}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors shadow-sm"
                   >
                     <span>Tiếp tục: Xem lại & Đặt hàng</span>

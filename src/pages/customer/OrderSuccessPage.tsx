@@ -7,9 +7,11 @@ import {
   MapPin,
   Home,
 } from 'lucide-react'
-import { orderService } from '@/services'
+import { orderService, contentService } from '@/services'
+import type { PublicStoreSettings } from '@/services/contentService'
 import type { Order } from '@/types'
 import { formatCurrency, formatDate } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const OrderSuccessPage: React.FC = () => {
   const [searchParams] = useSearchParams()
@@ -17,6 +19,11 @@ export const OrderSuccessPage: React.FC = () => {
 
   const [order, setOrder] = useState<Order | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [store, setStore] = useState<PublicStoreSettings | null>(null)
+
+  useEffect(() => {
+    contentService.getStoreSettings().then(setStore).catch(() => setStore(null))
+  }, [])
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -50,6 +57,7 @@ export const OrderSuccessPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 w-full">
+      <Seo title="Đặt hàng thành công" noindex />
       <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-10 shadow-xs text-center space-y-6">
         {/* Celebration Header */}
         <div className="space-y-3">
@@ -119,6 +127,28 @@ export const OrderSuccessPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {/* Bank transfer: VietQR */}
+            {order.paymentMethod === 'banking' && order.paymentStatus !== 'paid' && store?.bankAccountNumber && (
+              <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center gap-4 text-xs">
+                {store.bankBin && (
+                  <img
+                    src={`https://img.vietqr.io/image/${store.bankBin}-${store.bankAccountNumber}-compact2.png?amount=${Math.round(order.totalAmount)}&addInfo=${encodeURIComponent(order.orderNumber)}&accountName=${encodeURIComponent(store.bankAccountName || '')}`}
+                    alt="Mã QR chuyển khoản"
+                    className="w-48 h-auto rounded-xl border border-slate-200 bg-white"
+                  />
+                )}
+                <div className="space-y-1 text-left">
+                  <p className="font-bold text-slate-900">Quét mã QR bằng app ngân hàng để thanh toán</p>
+                  {store.bankName && <p>Ngân hàng: <b>{store.bankName}</b></p>}
+                  <p>Số tài khoản: <b className="select-all">{store.bankAccountNumber}</b></p>
+                  {store.bankAccountName && <p>Chủ tài khoản: <b>{store.bankAccountName}</b></p>}
+                  <p>Số tiền: <b className="text-indigo-600">{formatCurrency(order.totalAmount)}</b></p>
+                  <p>Nội dung: <b className="select-all">{order.orderNumber}</b></p>
+                  <p className="text-slate-400">Đơn sẽ được xác nhận sau khi cửa hàng nhận được tiền.</p>
+                </div>
+              </div>
+            )}
 
             {/* Items Purchased List */}
             <div className="pt-3 border-t border-slate-200">

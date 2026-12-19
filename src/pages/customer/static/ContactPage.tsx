@@ -9,6 +9,16 @@ import {
   Building,
 } from 'lucide-react'
 import { useToastStore } from '@/store'
+import { contentService } from '@/services'
+import { Seo } from '@/components/seo/Seo'
+
+const SUBJECT_LABELS: Record<string, string> = {
+  tu_van_mua_hang: 'Tư vấn chọn mua thiết bị',
+  bao_hanh_doi_tra: 'Yêu cầu bảo hành / Đổi trả',
+  khieu_nai_dich_vu: 'Phản ánh chất lượng phục vụ',
+  hop_tac_kinh_doanh: 'Hợp tác phân phối & Doanh nghiệp',
+  khac: 'Vấn đề khác',
+}
 
 export const ContactPage: React.FC = () => {
   const { showToast } = useToastStore()
@@ -20,22 +30,36 @@ export const ContactPage: React.FC = () => {
   const [message, setMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !email.trim() || !message.trim()) {
       showToast('Vui lòng điền đầy đủ các thông tin bắt buộc', 'warning')
       return
     }
+    if (message.trim().length < 10) {
+      showToast('Nội dung tin nhắn phải có ít nhất 10 ký tự', 'warning')
+      return
+    }
 
     setIsSubmitting(true)
-    setTimeout(() => {
-      showToast('Cảm ơn bạn đã liên hệ! Chuyên viên NOVA sẽ phản hồi trong vòng 30 phút.', 'success')
+    try {
+      const result = await contentService.submitContact({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        subject: SUBJECT_LABELS[subject] || subject,
+        message: message.trim(),
+      })
+      showToast(result, 'success')
       setName('')
       setEmail('')
       setPhone('')
       setMessage('')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gửi liên hệ thất bại, vui lòng thử lại', 'error')
+    } finally {
       setIsSubmitting(false)
-    }, 400)
+    }
   }
 
   const showrooms = [
@@ -61,6 +85,7 @@ export const ContactPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12 animate-in fade-in duration-200">
+      <Seo title="Liên hệ" />
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">

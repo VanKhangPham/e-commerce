@@ -1,5 +1,5 @@
 import type { Order, OrderItem, OrderStatus, OrderTimelineEvent, PaymentMethod, PaymentStatus, ShippingAddress } from '@/types'
-import { api, getAuthToken, HttpError } from './httpClient'
+import { api, getAuthSession, getAuthToken, HttpError } from './httpClient'
 
 interface BackendTimelineItem {
   status: string
@@ -40,6 +40,9 @@ interface BackendOrder {
   createdAt: string
   updatedAt: string
   timeline?: BackendTimelineItem[]
+  shippingCarrier?: string | null
+  trackingCode?: string | null
+  paidAt?: string | null
 }
 
 const statusMapToFrontend: Record<string, OrderStatus> = {
@@ -101,18 +104,17 @@ function formatOrder(o: BackendOrder): Order {
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     timeline,
+    shippingCarrier: o.shippingCarrier || undefined,
+    trackingCode: o.trackingCode || undefined,
+    paidAt: o.paidAt || undefined,
   }
 }
 
+export const orderStatusToBackend = (status: OrderStatus) => statusMapToBackend[status]
+
 function isCurrentSessionAdmin(): boolean {
-  try {
-    const raw = localStorage.getItem('nova_auth_session')
-    if (!raw) return false
-    const session = JSON.parse(raw)
-    return session.role === 'admin'
-  } catch {
-    return false
-  }
+  const role = getAuthSession()?.role
+  return role === 'admin' || role === 'staff'
 }
 
 export const orderService = {
@@ -201,11 +203,20 @@ export const orderService = {
   /**
    * Admin: Update order status
    */
-  async updateOrderStatus(id: string, status: OrderStatus, note?: string): Promise<Order> {
+  async updateOrderStatus(
+    id: string,
+    status: OrderStatus,
+    note?: string,
+    shipping?: { shippingCarrier?: string; trackingCode?: string }
+  ): Promise<Order> {
     const backendStatus = statusMapToBackend[status] || 'PENDING'
     const res = await api.patch<BackendOrder>(`/admin/orders/${id}/status`, {
       status: backendStatus,
       note,
+      ...(shipping && {
+        shippingCarrier: shipping.shippingCarrier ?? '',
+        trackingCode: shipping.trackingCode ?? '',
+      }),
     })
     return formatOrder(res.data)
   },

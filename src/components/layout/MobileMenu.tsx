@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
 } from 'lucide-react'
 import { useAuthStore, useCartStore, useWishlistStore, useToastStore } from '@/store'
+import { canAccessAdmin } from '@/types'
 import { productService } from '@/services'
 import type { Category } from '@/types'
 
@@ -203,7 +204,7 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
-                {currentUser.role === 'admin' && (
+                {canAccessAdmin(currentUser.role) && (
                   <Link
                     to="/admin/dashboard"
                     onClick={onClose}

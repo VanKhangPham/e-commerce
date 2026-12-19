@@ -1,39 +1,29 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   KeyRound,
   Mail,
   ArrowLeft,
-  CheckCircle2,
-  Lock,
-  Eye,
-  EyeOff,
-  Sparkles,
+  MailCheck,
 } from 'lucide-react'
 import { authService } from '@/services'
 import { useToastStore } from '@/store'
 import { forgotPasswordSchema, type ForgotPasswordFormData } from '@/utils'
+import { Seo } from '@/components/seo/Seo'
 
 export const ForgotPasswordPage: React.FC = () => {
-  const navigate = useNavigate()
   const { showToast } = useToastStore()
 
-  const [step, setStep] = useState<'request' | 'reset-demo'>('request')
+  const [step, setStep] = useState<'request' | 'sent'>('request')
   const [submittedEmail, setSubmittedEmail] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Reset password states (for simulated mock flow)
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -48,8 +38,7 @@ export const ForgotPasswordPage: React.FC = () => {
     try {
       await authService.forgotPassword(data.email)
       setSubmittedEmail(data.email)
-      setStep('reset-demo')
-      showToast('Đã gửi mã khôi phục mật khẩu giả lập đến email của bạn!', 'success')
+      setStep('sent')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Yêu cầu không thành công'
       setErrorMessage(msg)
@@ -59,29 +48,9 @@ export const ForgotPasswordPage: React.FC = () => {
     }
   }
 
-  const handleApplyNewPassword = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (newPassword.length < 6) {
-      showToast('Mật khẩu mới phải có tối thiểu 6 ký tự', 'warning')
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      showToast('Mật khẩu xác nhận không khớp', 'error')
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      // In mock flow, change password for demo user or registered email
-      showToast('Mật khẩu tài khoản đã được cập nhật thành công! Vui lòng đăng nhập lại.', 'success')
-      navigate('/dang-nhap')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-slate-50/50">
+      <Seo title="Quên mật khẩu" noindex />
       <div className="max-w-md w-full">
         {/* Brand Header */}
         <div className="text-center mb-8">
@@ -106,24 +75,6 @@ export const ForgotPasswordPage: React.FC = () => {
         <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xl space-y-6">
           {step === 'request' ? (
             <>
-              {/* Demo Hint */}
-              <div className="p-3.5 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-bold text-indigo-900 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Thử nghiệm nhanh với email mẫu:</span>
-                  </span>
-                  <p className="text-[11px] text-slate-600 mt-0.5">user@nova.vn</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setValue('email', 'user@nova.vn')}
-                  className="px-2.5 py-1 bg-white border border-indigo-200 text-indigo-700 rounded-lg font-bold text-[11px] hover:bg-indigo-50"
-                >
-                  Tự động điền
-                </button>
-              </div>
-
               {errorMessage && (
                 <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 font-medium">
                   {errorMessage}
@@ -158,64 +109,28 @@ export const ForgotPasswordPage: React.FC = () => {
               </form>
             </>
           ) : (
-            /* Step 2: Simulated Reset Password form */
-            <div className="space-y-5 animate-in fade-in duration-200">
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-900">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Xác minh email thành công!</span>
-                </div>
-                <p className="text-emerald-700">
-                  Đã nhận diện tài khoản <strong>{submittedEmail}</strong>. Trong môi trường mô phỏng (frontend-only), bạn có thể thiết lập mật khẩu mới ngay bên dưới:
+            /* Step 2: Hướng dẫn kiểm tra email */
+            <div className="space-y-4 text-center animate-in fade-in duration-200">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                <MailCheck className="w-7 h-7 text-emerald-600" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-black text-slate-900">Kiểm tra hộp thư của bạn</h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Nếu <strong>{submittedEmail}</strong> đã đăng ký tài khoản, chúng tôi đã gửi một liên kết
+                  đặt lại mật khẩu. Liên kết có hiệu lực trong 30 phút.
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Không thấy email? Hãy kiểm tra thư mục Spam hoặc thử lại.
                 </p>
               </div>
-
-              <form onSubmit={handleApplyNewPassword} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 block">Mật khẩu mới *</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="••••••••"
-                      required
-                      className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="p-1.5 text-slate-400 hover:text-slate-600 absolute right-2.5 top-1/2 -translate-y-1/2"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 block">Xác nhận mật khẩu mới *</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
-                      required
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition-all shadow-md active:scale-[0.98]"
-                >
-                  {isLoading ? 'Đang cập nhật...' : 'Cập Nhật Mật Khẩu Mới'}
-                </button>
-              </form>
+              <button
+                type="button"
+                onClick={() => setStep('request')}
+                className="w-full py-3 border border-slate-200 text-slate-700 rounded-2xl text-xs font-bold hover:bg-slate-50 transition-all"
+              >
+                Gửi lại với email khác
+              </button>
             </div>
           )}
 

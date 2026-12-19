@@ -3,13 +3,14 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-  directUrl= env("DIRECT_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
   USER
+  STAFF
   ADMIN
 }
 
@@ -46,38 +47,71 @@ enum VariantType {
 }
 
 model User {
-  id           String         @id @default(uuid())
-  name         String
-  email        String         @unique
-  phone        String?
-  password     String
-  avatar       String?
-  role         Role           @default(USER)
-  isBlocked    Boolean        @default(false)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id                  String    @id @default(uuid())
+  name                String
+  email               String    @unique
+  phone               String?
+  password            String? // null với tài khoản chỉ đăng nhập bằng Google/Facebook
+  avatar              String?
+  emailVerified       Boolean   @default(false)
+  googleId            String?   @unique
+  facebookId          String?   @unique
+  notificationsReadAt DateTime? // admin/staff: mốc "đã đọc tất cả" thông báo
+  role                Role      @default(USER)
+  isBlocked           Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  addresses    Address[]
-  refreshTokens RefreshToken[]
-  orders       Order[]
-  cart         Cart?
-  wishlist     WishlistItem[]
-  reviews      Review[]
+  addresses               Address[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  orders                  Order[]
+  cart                    Cart?
+  wishlist                WishlistItem[]
+  reviews                 Review[]
 
   @@map("users")
 }
 
 model RefreshToken {
-  id         String    @id @default(uuid())
-  tokenHash  String    @unique
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("email_verification_tokens")
 }
 
 model Address {
@@ -99,43 +133,43 @@ model Address {
 }
 
 model Category {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   name        String
-  slug        String    @unique
+  slug        String   @unique
   description String?
   image       String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  products    Product[]
+  products Product[]
 
   @@map("categories")
 }
 
 model Product {
-  id                 String               @id @default(uuid())
+  id                 String    @id @default(uuid())
   name               String
-  slug               String               @unique
+  slug               String    @unique
   price              Int
   originalPrice      Int
-  discountPercentage Int                  @default(0)
-  rating             Float                @default(5.0)
-  reviewCount        Int                  @default(0)
-  stock              Int                  @default(0)
-  soldCount          Int                  @default(0)
+  discountPercentage Int       @default(0)
+  rating             Float     @default(5.0)
+  reviewCount        Int       @default(0)
+  stock              Int       @default(0)
+  soldCount          Int       @default(0)
   thumbnail          String
   categoryId         String
-  category           Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category           Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   brand              String
   shortDescription   String
   description        String
-  isFeatured         Boolean              @default(false)
-  isBestSeller       Boolean              @default(false)
-  isFlashSale        Boolean              @default(false)
+  isFeatured         Boolean   @default(false)
+  isBestSeller       Boolean   @default(false)
+  isFlashSale        Boolean   @default(false)
   flashSaleEndsAt    DateTime?
   tags               String[]
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   images             ProductImage[]
   variants           ProductVariant[]
@@ -144,8 +178,10 @@ model Product {
   wishlistItems      WishlistItem[]
   orderItems         OrderItem[]
   reviews            Review[]
+  stockSubscriptions StockSubscription[]
 
   @@index([slug])
+  @@index([stock])
   @@index([categoryId])
   @@index([price])
   @@index([createdAt])
@@ -153,12 +189,12 @@ model Product {
 }
 
 model ProductImage {
-  id        String   @id @default(uuid())
+  id        String  @id @default(uuid())
   productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String
-  order     Int      @default(0)
-  isPrimary Boolean  @default(false)
+  order     Int     @default(0)
+  isPrimary Boolean @default(false)
 
   @@index([productId])
   @@map("product_images")
@@ -180,9 +216,9 @@ model ProductVariant {
 }
 
 model ProductSpecification {
-  id        String   @id @default(uuid())
+  id        String  @id @default(uuid())
   productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   name      String
   value     String
 
@@ -191,13 +227,13 @@ model ProductSpecification {
 }
 
 model Cart {
-  id        String     @id @default(uuid())
-  userId    String     @unique
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  items     CartItem[]
+  items CartItem[]
 
   @@map("carts")
 }
@@ -231,28 +267,32 @@ model WishlistItem {
 }
 
 model Order {
-  id              String         @id @default(uuid())
-  orderNumber     String         @unique
+  id              String        @id @default(uuid())
+  orderNumber     String        @unique
   userId          String?
-  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   customerName    String
   customerPhone   String
   customerEmail   String
   shippingAddress Json
-  paymentMethod   PaymentMethod  @default(COD)
-  paymentStatus   PaymentStatus  @default(PENDING)
-  orderStatus     OrderStatus    @default(PENDING)
+  paymentMethod   PaymentMethod @default(COD)
+  paymentStatus   PaymentStatus @default(PENDING)
+  orderStatus     OrderStatus   @default(PENDING)
   subtotal        Int
-  shippingFee     Int            @default(0)
-  discountAmount  Int            @default(0)
+  shippingFee     Int           @default(0)
+  discountAmount  Int           @default(0)
   totalAmount     Int
   couponCode      String?
   note            String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  shippingCarrier String? // GHN, GHTK, VIETTEL_POST, J&T...
+  trackingCode    String?
+  paymentRef      String? // mã giao dịch từ VNPay/MoMo
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  items           OrderItem[]
-  timeline        OrderTimeline[]
+  items    OrderItem[]
+  timeline OrderTimeline[]
 
   @@index([orderNumber])
   @@index([userId])
@@ -318,6 +358,7 @@ model Review {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   rating        Int
   comment       String
+  images        String[] @default([])
   approved      Boolean  @default(true)
   orderVerified Boolean  @default(false)
   createdAt     DateTime @default(now())
@@ -359,26 +400,54 @@ model ContactMessage {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
 
+  @@index([isRead])
   @@map("contact_messages")
 }
 
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("newsletter_subscribers")
+}
+
+model StockSubscription {
+  id         String    @id @default(uuid())
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  email      String
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([productId, email])
+  @@index([productId, notifiedAt])
+  @@map("stock_subscriptions")
+}
+
 model StoreSetting {
-  id                     String   @id @default("default")
-  storeName              String
-  hotline                String
-  email                  String
-  address                String
-  slogan                 String?
-  standardShippingFee    Int      @default(30000)
-  freeShippingThreshold  Int      @default(2000000)
-  enableCOD              Boolean  @default(true)
-  enableBanking          Boolean  @default(true)
-  enableMoMo             Boolean  @default(true)
-  enableVNPay            Boolean  @default(true)
-  notifyOrderEmail       Boolean  @default(true)
-  notifyLowStock         Boolean  @default(true)
-  notifyAdminTelegram    Boolean  @default(false)
-  updatedAt              DateTime @updatedAt
+  id                    String   @id @default("default")
+  storeName             String
+  hotline               String
+  email                 String
+  address               String
+  slogan                String?
+  standardShippingFee   Int      @default(30000)
+  freeShippingThreshold Int      @default(2000000)
+  enableCOD             Boolean  @default(true)
+  enableBanking         Boolean  @default(true)
+  enableMoMo            Boolean  @default(true)
+  enableVNPay           Boolean  @default(true)
+  notifyOrderEmail      Boolean  @default(true)
+  notifyLowStock        Boolean  @default(true)
+  notifyAdminTelegram   Boolean  @default(false)
+  lowStockThreshold     Int      @default(5)
+  bankBin               String? // mã BIN ngân hàng cho VietQR, ví dụ 970407 (Techcombank)
+  bankName              String?
+  bankAccountNumber     String?
+  bankAccountName       String?
+  updatedAt             DateTime @updatedAt
 
   @@map("store_settings")
 }

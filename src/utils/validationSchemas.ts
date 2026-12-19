@@ -31,6 +31,18 @@ export const forgotPasswordSchema = z.object({
 
 export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>
 
+export const resetPasswordSchema = z
+  .object({
+    newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự'),
+    confirmNewPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu mới'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: 'Mật khẩu xác nhận không trùng khớp',
+    path: ['confirmNewPassword'],
+  })
+
+export type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
@@ -43,6 +55,18 @@ export const changePasswordSchema = z
   })
 
 export type ChangePasswordFormData = z.infer<typeof changePasswordSchema>
+
+/** Tài khoản đăng nhập Google/Facebook đặt mật khẩu lần đầu: không cần mật khẩu hiện tại */
+export const setPasswordSchema = z
+  .object({
+    currentPassword: z.string(),
+    newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự'),
+    confirmNewPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu mới'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: 'Mật khẩu xác nhận không trùng khớp',
+    path: ['confirmNewPassword'],
+  })
 
 export const checkoutSchema = z.object({
   fullName: z.string().min(2, 'Vui lòng nhập họ và tên người nhận'),

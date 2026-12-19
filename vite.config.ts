@@ -17,4 +17,18 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Tách thư viện ít thay đổi thành chunk riêng để trình duyệt cache lâu dài.
+        // Recharts không gom vào đây để nó chỉ tải cùng trang Dashboard admin (lazy).
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'vendor-react'
+          if (/[\\/]node_modules[\\/](zod|react-hook-form|@hookform)[\\/]/.test(id)) return 'vendor-forms'
+          return undefined
+        },
+      },
+    },
+  },
 })

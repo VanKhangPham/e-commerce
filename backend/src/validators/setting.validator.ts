@@ -27,4 +27,9 @@ export const updateStoreSettingSchema = z.object({
   notifyOrderEmail: z.boolean().optional(),
   notifyLowStock: z.boolean().optional(),
   notifyAdminTelegram: z.boolean().optional(),
+  lowStockThreshold: z.number().int().min(0).max(1000).optional(),
+  bankBin: z.string().regex(/^\d{6}$/, 'Mã BIN ngân hàng gồm 6 chữ số').optional().nullable().or(z.literal('')),
+  bankName: z.string().max(100).optional().nullable(),
+  bankAccountNumber: z.string().regex(/^[0-9]{6,20}$/, 'Số tài khoản chỉ gồm 6-20 chữ số').optional().nullable().or(z.literal('')),
+  bankAccountName: z.string().max(100).optional().nullable(),
 });

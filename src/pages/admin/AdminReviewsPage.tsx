@@ -7,15 +7,14 @@ import {
   XCircle,
   Check,
 } from 'lucide-react'
-import { reviewService, productService } from '@/services'
-import type { ProductReview } from '@/types'
+import { reviewService } from '@/services'
+import type { AdminReview } from '@/services/reviewService'
 import { formatDate } from '@/utils'
 import { useToastStore } from '@/store'
 
-interface ManagedReview extends ProductReview {
+interface ManagedReview extends AdminReview {
+  /** 'rejected' = vừa bị ẩn trong phiên này; sau khi tải lại sẽ hiện là "Chờ duyệt" */
   status?: 'approved' | 'pending' | 'rejected'
-  productName?: string
-  productImage?: string
 }
 
 export const AdminReviewsPage: React.FC = () => {
@@ -32,22 +31,14 @@ export const AdminReviewsPage: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true)
     try {
-      const [revs, prodsRes] = await Promise.all([
-        reviewService.getReviews(),
-        productService.getProducts({ limit: 100 }),
-      ])
-
-      const enhanced: ManagedReview[] = revs.map((r, idx) => {
-        const prod = prodsRes.items.find((p) => p.id === r.productId)
-        return {
+      const revs = await reviewService.getAdminReviews()
+      setReviews(
+        revs.map((r) => ({
           ...r,
-          status: idx === 0 ? 'pending' : 'approved',
-          productName: prod?.name || 'Sản phẩm công nghệ NOVA',
-          productImage: prod?.thumbnail || prod?.images[0],
-        }
-      })
-
-      setReviews(enhanced)
+          status: r.approved ? 'approved' : 'pending',
+          productName: r.productName || 'Sản phẩm đã xoá',
+        }))
+      )
     } catch (err) {
       console.error('Error fetching reviews for admin:', err)
     } finally {
@@ -60,19 +51,25 @@ export const AdminReviewsPage: React.FC = () => {
   }, [])
 
   // Approve
-  const handleApprove = (id: string, userName: string) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: 'approved' } : r))
-    )
-    showToast(`Đã duyệt đánh giá của "${userName}" hiển thị công khai!`, 'success')
+  const handleApprove = async (id: string, userName: string) => {
+    try {
+      await reviewService.setApproval(id, true)
+      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, approved: true, status: 'approved' } : r)))
+      showToast(`Đã duyệt đánh giá của "${userName}" hiển thị công khai!`, 'success')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể duyệt đánh giá', 'error')
+    }
   }
 
   // Reject / Hide
-  const handleReject = (id: string, userName: string) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: 'rejected' } : r))
-    )
-    showToast(`Đã từ chối/ẩn đánh giá của "${userName}"`, 'warning')
+  const handleReject = async (id: string, userName: string) => {
+    try {
+      await reviewService.setApproval(id, false)
+      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, approved: false, status: 'rejected' } : r)))
+      showToast(`Đã ẩn đánh giá của "${userName}"`, 'warning')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể ẩn đánh giá', 'error')
+    }
   }
 
   // Delete
@@ -251,6 +248,21 @@ export const AdminReviewsPage: React.FC = () => {
               <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-700 leading-relaxed italic">
                 &quot;{rev.comment}&quot;
               </div>
+
+              {rev.images && rev.images.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {rev.images.map((url) => (
+                    <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+                      <img
+                        src={url}
+                        alt="Ảnh đánh giá"
+                        loading="lazy"
+                        className="w-16 h-16 rounded-xl object-cover border border-slate-200 hover:opacity-80"
+                      />
+                    </a>
+                  ))}
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-2 flex items-center justify-between border-t border-slate-100">

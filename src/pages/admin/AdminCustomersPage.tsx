@@ -8,10 +8,10 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
-import { orderService, authService } from '@/services'
+import { orderService, authService, backofficeService } from '@/services'
 import type { UserProfile, Order } from '@/types'
 import { formatCurrency, formatDate } from '@/utils'
-import { useToastStore } from '@/store'
+import { useToastStore, useAuthStore } from '@/store'
 
 interface ManagedCustomer extends UserProfile {
   isBlocked?: boolean
@@ -73,6 +73,21 @@ export const AdminCustomersPage: React.FC = () => {
 
     loadCustomerData()
   }, [showToast])
+
+  const isAdmin = useAuthStore((s) => s.role === 'admin')
+
+  // Cấp quyền nhân viên cho khách hàng đã có tài khoản (chỉ ADMIN)
+  const handlePromote = async (id: string, name: string) => {
+    if (!window.confirm(`Cấp quyền Nhân viên cho "${name}"? Người này sẽ truy cập được trang quản trị.`)) return
+    try {
+      await backofficeService.changeRole(id, 'STAFF')
+      setCustomers((prev) => prev.filter((c) => c.id !== id))
+      setSelectedCustomer(null)
+      showToast(`Đã cấp quyền Nhân viên cho "${name}". Xem tại mục Nhân viên & phân quyền.`, 'success')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Cấp quyền thất bại', 'error')
+    }
+  }
 
   // Toggle Lock / Unlock
   const handleToggleBlock = async (id: string, name: string, currentBlocked: boolean) => {
@@ -261,7 +276,7 @@ export const AdminCustomersPage: React.FC = () => {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        <button
+                        {isAdmin && (<button
                           onClick={() => handleToggleBlock(cust.id, cust.name, Boolean(cust.isBlocked))}
                           className={`p-1.5 rounded-lg transition-colors ${
                             cust.isBlocked
@@ -271,7 +286,7 @@ export const AdminCustomersPage: React.FC = () => {
                           title={cust.isBlocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
                         >
                           {cust.isBlocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                        </button>
+                        </button>)}
                       </div>
                     </td>
                   </tr>
@@ -363,6 +378,8 @@ export const AdminCustomersPage: React.FC = () => {
                 </p>
               </div>
 
+              {isAdmin && (
+              <div className="flex flex-col gap-2">
               <button
                 onClick={() =>
                   handleToggleBlock(
@@ -379,6 +396,14 @@ export const AdminCustomersPage: React.FC = () => {
               >
                 {selectedCustomer.isBlocked ? 'Mở Khóa Tài Khoản' : 'Khóa Tài Khoản'}
               </button>
+              <button
+                onClick={() => handlePromote(selectedCustomer.id, selectedCustomer.name)}
+                className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 text-slate-700 hover:bg-slate-50"
+              >
+                Cấp quyền nhân viên
+              </button>
+              </div>
+              )}
             </div>
 
             {/* Metric Totals */}

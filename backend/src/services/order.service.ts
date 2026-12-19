@@ -1,5 +1,10 @@
 import { OrderStatus, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
+import crypto from 'crypto';
 import { prisma } from '../config/prisma.js';
+import { env } from '../config/env.js';
+import { EmailService } from './email.service.js';
+import { NotificationService } from './notification.service.js';
+import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 import { CouponService } from './coupon.service.js';
 import { getPagination, createPaginationMeta } from '../utils/pagination.js';
@@ -64,6 +69,17 @@ export class OrderService {
 
     const standardShippingFee = settings?.standardShippingFee ?? 30000;
     const freeShippingThreshold = settings?.freeShippingThreshold ?? 2000000;
+
+    // Chỉ chấp nhận phương thức thanh toán đang được bật trong Cài đặt cửa hàng
+    const paymentEnabled: Record<CreateOrderInput['paymentMethod'], boolean> = {
+      COD: settings?.enableCOD ?? true,
+      BANKING: settings?.enableBanking ?? true,
+      MOMO: (settings?.enableMoMo ?? true) && Boolean(env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY),
+      VNPAY: (settings?.enableVNPay ?? true) && Boolean(env.VNPAY_TMN_CODE && env.VNPAY_HASH_SECRET),
+    };
+    if (!paymentEnabled[data.paymentMethod]) {
+      throw ApiError.badRequest('Phương thức thanh toán này hiện không khả dụng, vui lòng chọn phương thức khác');
+    }
 
     // Execute atomic transaction
     const createdOrder = await prisma.$transaction(async (tx) => {
@@ -165,7 +181,8 @@ export class OrderService {
 
       // Step D: Generate Unique Order Number
       const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+      // 8 ký tự ngẫu nhiên (~10^12 khả năng) để tránh trùng mã khi nhiều đơn trong ngày
+      const randomSuffix = crypto.randomBytes(5).toString('hex').toUpperCase().slice(0, 8);
       const orderNumber = `NOVA-${dateStr}-${randomSuffix}`;
 
       // Step E: Create Order with Items and initial Timeline
@@ -215,6 +232,28 @@ export class OrderService {
 
       return order;
     });
+
+    // Thông báo cho quản trị viên + kiểm tra tồn kho thấp (chạy nền)
+    void NotificationService.onOrderCreated(createdOrder).catch((err) =>
+      logger.error({ err }, 'Gửi thông báo đơn mới thất bại')
+    );
+    void NotificationService.checkLowStock(
+      createdOrder.items.map((i) => i.productId).filter((id): id is string => Boolean(id))
+    ).catch((err) => logger.error({ err }, 'Kiểm tra tồn kho thấp thất bại'));
+
+    // Gửi email xác nhận (không chặn response, lỗi email không làm hỏng đơn hàng)
+    if (createdOrder.customerEmail) {
+      void EmailService.sendOrderConfirmation(createdOrder.customerEmail, {
+        orderNumber: createdOrder.orderNumber,
+        customerName: createdOrder.customerName,
+        totalAmount: createdOrder.totalAmount,
+        items: createdOrder.items.map((i) => ({
+          productName: i.productName,
+          quantity: i.quantity,
+          price: i.price,
+        })),
+      });
+    }
 
     return createdOrder;
   }
@@ -275,6 +314,10 @@ export class OrderService {
       throw ApiError.badRequest('Chỉ có thể hủy đơn hàng khi trạng thái là Chờ xử lý (PENDING)');
     }
 
+    if (order.paymentStatus === PaymentStatus.PAID) {
+      throw ApiError.badRequest('Đơn hàng đã được thanh toán online. Vui lòng liên hệ bộ phận hỗ trợ để được hủy và hoàn tiền');
+    }
+
     const cancelledOrder = await prisma.$transaction(async (tx) => {
       // Restore stock for all products in the order
       for (const item of order.items) {
@@ -317,6 +360,10 @@ export class OrderService {
 
       return updated;
     });
+
+    for (const item of order.items) {
+      if (item.productId) void NotificationService.notifyBackInStock(item.productId).catch(() => {});
+    }
 
     return cancelledOrder;
   }

@@ -1,4 +1,7 @@
-export type UserRole = 'user' | 'admin'
+export type UserRole = 'user' | 'staff' | 'admin'
+
+/** Admin và nhân viên đều vào được trang quản trị (quyền chi tiết do backend kiểm soát) */
+export const canAccessAdmin = (role?: UserRole | null): boolean => role === 'admin' || role === 'staff'
 
 export interface SavedAddress {
   id: string
@@ -18,6 +21,9 @@ export interface UserProfile {
   phone: string
   avatar?: string
   role: UserRole
+  emailVerified?: boolean
+  /** false với tài khoản chỉ đăng nhập bằng Google/Facebook */
+  hasPassword?: boolean
   isBlocked?: boolean
   orderCount?: number
   totalSpent?: number

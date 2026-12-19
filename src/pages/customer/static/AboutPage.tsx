@@ -8,6 +8,7 @@ import {
   Headphones,
   ArrowRight,
 } from 'lucide-react'
+import { Seo } from '@/components/seo/Seo'
 
 export const AboutPage: React.FC = () => {
   const leadershipTeam = [
@@ -56,6 +57,7 @@ export const AboutPage: React.FC = () => {
 
   return (
     <div className="space-y-16 pb-16 animate-in fade-in duration-200">
+      <Seo title="Giới thiệu" />
       {/* 1. Hero Section */}
       <section className="bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white py-16 sm:py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">

@@ -1,50 +1,71 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 
-// Layouts
+// Layouts (tải ngay vì dùng cho mọi trang)
 import { MainLayout } from '@/layouts/MainLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
 
 // Route Guards
 import { ProtectedRoute } from './ProtectedRoute'
-import { AdminRoute } from './AdminRoute'
+import { AdminRoute, AdminOnlyRoute } from './AdminRoute'
 
-// Customer Pages
-import { HomePage } from '@/pages/customer/HomePage'
-import { ProductListPage } from '@/pages/customer/ProductListPage'
-import { ProductDetailPage } from '@/pages/customer/ProductDetailPage'
-import { SearchPage } from '@/pages/customer/SearchPage'
-import { CartPage } from '@/pages/customer/CartPage'
-import { CheckoutPage } from '@/pages/customer/CheckoutPage'
-import { OrderSuccessPage } from '@/pages/customer/OrderSuccessPage'
-import { WishlistPage } from '@/pages/customer/WishlistPage'
-import { AccountDashboard } from '@/pages/customer/account/AccountDashboard'
-import { AboutPage } from '@/pages/customer/static/AboutPage'
-import { ContactPage } from '@/pages/customer/static/ContactPage'
-import { BlogPage } from '@/pages/customer/static/BlogPage'
-import { BlogDetailPage } from '@/pages/customer/static/BlogDetailPage'
-import { FaqPage } from '@/pages/customer/static/FaqPage'
-import { PolicyPage } from '@/pages/customer/static/PolicyPage'
-import { NotFoundPage } from '@/pages/customer/NotFoundPage'
+/**
+ * Tách mỗi trang thành một chunk riêng (code-splitting) để giảm dung lượng tải lần đầu.
+ * Các trang đang dùng named export nên cần map sang default export cho React.lazy.
+ */
+function lazyPage<K extends string>(
+  loader: () => Promise<Record<K, React.ComponentType>>,
+  name: K
+) {
+  return lazy(() => loader().then((m) => ({ default: m[name] })))
+}
 
-// Auth Pages
-import { LoginPage } from '@/pages/auth/LoginPage'
-import { RegisterPage } from '@/pages/auth/RegisterPage'
-import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
-import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
+const PageFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center" role="status" aria-label="Đang tải trang">
+    <div className="w-8 h-8 border-[3px] border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+  </div>
+)
 
-// Admin Pages
-import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
-import { AdminProductsPage } from '@/pages/admin/AdminProductsPage'
-import { AdminCategoriesPage } from '@/pages/admin/AdminCategoriesPage'
-import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage'
-import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage'
-import { AdminCouponsPage } from '@/pages/admin/AdminCouponsPage'
-import { AdminReviewsPage } from '@/pages/admin/AdminReviewsPage'
-import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage'
+const HomePage = lazyPage(() => import('@/pages/customer/HomePage'), 'HomePage')
+const ProductListPage = lazyPage(() => import('@/pages/customer/ProductListPage'), 'ProductListPage')
+const ProductDetailPage = lazyPage(() => import('@/pages/customer/ProductDetailPage'), 'ProductDetailPage')
+const SearchPage = lazyPage(() => import('@/pages/customer/SearchPage'), 'SearchPage')
+const CartPage = lazyPage(() => import('@/pages/customer/CartPage'), 'CartPage')
+const CheckoutPage = lazyPage(() => import('@/pages/customer/CheckoutPage'), 'CheckoutPage')
+const OrderSuccessPage = lazyPage(() => import('@/pages/customer/OrderSuccessPage'), 'OrderSuccessPage')
+const WishlistPage = lazyPage(() => import('@/pages/customer/WishlistPage'), 'WishlistPage')
+const AccountDashboard = lazyPage(() => import('@/pages/customer/account/AccountDashboard'), 'AccountDashboard')
+const AboutPage = lazyPage(() => import('@/pages/customer/static/AboutPage'), 'AboutPage')
+const ContactPage = lazyPage(() => import('@/pages/customer/static/ContactPage'), 'ContactPage')
+const BlogPage = lazyPage(() => import('@/pages/customer/static/BlogPage'), 'BlogPage')
+const BlogDetailPage = lazyPage(() => import('@/pages/customer/static/BlogDetailPage'), 'BlogDetailPage')
+const FaqPage = lazyPage(() => import('@/pages/customer/static/FaqPage'), 'FaqPage')
+const PolicyPage = lazyPage(() => import('@/pages/customer/static/PolicyPage'), 'PolicyPage')
+const NotFoundPage = lazyPage(() => import('@/pages/customer/NotFoundPage'), 'NotFoundPage')
+const LoginPage = lazyPage(() => import('@/pages/auth/LoginPage'), 'LoginPage')
+const RegisterPage = lazyPage(() => import('@/pages/auth/RegisterPage'), 'RegisterPage')
+const ForgotPasswordPage = lazyPage(() => import('@/pages/auth/ForgotPasswordPage'), 'ForgotPasswordPage')
+const AdminLoginPage = lazyPage(() => import('@/pages/admin/AdminLoginPage'), 'AdminLoginPage')
+const AdminDashboardPage = lazyPage(() => import('@/pages/admin/AdminDashboardPage'), 'AdminDashboardPage')
+const AdminProductsPage = lazyPage(() => import('@/pages/admin/AdminProductsPage'), 'AdminProductsPage')
+const AdminCategoriesPage = lazyPage(() => import('@/pages/admin/AdminCategoriesPage'), 'AdminCategoriesPage')
+const AdminOrdersPage = lazyPage(() => import('@/pages/admin/AdminOrdersPage'), 'AdminOrdersPage')
+const AdminCustomersPage = lazyPage(() => import('@/pages/admin/AdminCustomersPage'), 'AdminCustomersPage')
+const AdminCouponsPage = lazyPage(() => import('@/pages/admin/AdminCouponsPage'), 'AdminCouponsPage')
+const AdminReviewsPage = lazyPage(() => import('@/pages/admin/AdminReviewsPage'), 'AdminReviewsPage')
+const AdminSettingsPage = lazyPage(() => import('@/pages/admin/AdminSettingsPage'), 'AdminSettingsPage')
+const AdminContactsPage = lazyPage(() => import('@/pages/admin/AdminContactsPage'), 'AdminContactsPage')
+const AdminNewsletterPage = lazyPage(() => import('@/pages/admin/AdminNewsletterPage'), 'AdminNewsletterPage')
+const AdminBlogPage = lazyPage(() => import('@/pages/admin/AdminBlogPage'), 'AdminBlogPage')
+const AdminStaffPage = lazyPage(() => import('@/pages/admin/AdminStaffPage'), 'AdminStaffPage')
+const VerifyEmailPage = lazyPage(() => import('@/pages/auth/VerifyEmailPage'), 'VerifyEmailPage')
+const ComparePage = lazyPage(() => import('@/pages/customer/ComparePage'), 'ComparePage')
+const PaymentResultPage = lazyPage(() => import('@/pages/customer/PaymentResultPage'), 'PaymentResultPage')
+const ResetPasswordPage = lazyPage(() => import('@/pages/auth/ResetPasswordPage'), 'ResetPasswordPage')
 
 export const AppRoutes: React.FC = () => {
   return (
+    <Suspense fallback={<PageFallback />}>
     <Routes>
       {/* Customer Routes in MainLayout */}
       <Route element={<MainLayout />}>
@@ -61,6 +82,9 @@ export const AppRoutes: React.FC = () => {
         <Route path="/tin-tuc/:slug" element={<BlogDetailPage />} />
         <Route path="/faq" element={<FaqPage />} />
         <Route path="/chinh-sach/:type" element={<PolicyPage />} />
+        <Route path="/so-sanh" element={<ComparePage />} />
+        <Route path="/xac-thuc-email" element={<VerifyEmailPage />} />
+        <Route path="/thanh-toan/ket-qua" element={<PaymentResultPage />} />
 
         {/* Customer Protected Routes */}
         <Route element={<ProtectedRoute />}>
@@ -78,6 +102,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/dang-nhap" element={<LoginPage />} />
       <Route path="/dang-ky" element={<RegisterPage />} />
       <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
+      <Route path="/dat-lai-mat-khau" element={<ResetPasswordPage />} />
 
       {/* Admin Auth Route */}
       <Route path="/admin/dang-nhap" element={<AdminLoginPage />} />
@@ -91,11 +116,18 @@ export const AppRoutes: React.FC = () => {
           <Route path="/admin/danh-muc" element={<AdminCategoriesPage />} />
           <Route path="/admin/don-hang" element={<AdminOrdersPage />} />
           <Route path="/admin/khach-hang" element={<AdminCustomersPage />} />
-          <Route path="/admin/ma-giam-gia" element={<AdminCouponsPage />} />
           <Route path="/admin/danh-gia" element={<AdminReviewsPage />} />
-          <Route path="/admin/cai-dat" element={<AdminSettingsPage />} />
+          <Route path="/admin/lien-he" element={<AdminContactsPage />} />
+          <Route path="/admin/ban-tin" element={<AdminNewsletterPage />} />
+          <Route path="/admin/bai-viet" element={<AdminBlogPage />} />
+          <Route element={<AdminOnlyRoute />}>
+            <Route path="/admin/ma-giam-gia" element={<AdminCouponsPage />} />
+            <Route path="/admin/nhan-vien" element={<AdminStaffPage />} />
+            <Route path="/admin/cai-dat" element={<AdminSettingsPage />} />
+          </Route>
         </Route>
       </Route>
     </Routes>
+    </Suspense>
   )
 }

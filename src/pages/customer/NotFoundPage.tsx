@@ -1,10 +1,12 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Home } from 'lucide-react'
+import { Seo } from '@/components/seo/Seo'
 
 export const NotFoundPage: React.FC = () => {
   return (
     <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 text-center">
+      <Seo title="Không tìm thấy trang" noindex />
       <div className="max-w-md">
         <span className="text-7xl sm:text-9xl font-black text-slate-200 block tracking-tight">
           404

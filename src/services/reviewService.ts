@@ -1,4 +1,4 @@
-import type { ProductReview } from '@/types'
+import type { ProductReview, ReviewEligibility } from '@/types'
 import { api } from './httpClient'
 
 interface BackendReview {
@@ -13,6 +13,13 @@ interface BackendReview {
   createdAt: string
   approved: boolean
   orderVerified?: boolean
+  images?: string[]
+  product?: { id: string; name: string; thumbnail?: string | null }
+}
+
+export interface AdminReview extends ProductReview {
+  productName?: string
+  productImage?: string
 }
 
 function formatReview(r: BackendReview): ProductReview {
@@ -27,6 +34,7 @@ function formatReview(r: BackendReview): ProductReview {
     createdAt: r.createdAt || new Date().toISOString(),
     approved: Boolean(r.approved),
     orderVerified: Boolean(r.orderVerified),
+    images: Array.isArray(r.images) ? r.images : [],
   }
 }
 
@@ -59,21 +67,47 @@ export const reviewService = {
       productId: data.productId,
       rating: data.rating,
       comment: data.comment,
+      images: data.images && data.images.length > 0 ? data.images : undefined,
     })
     return formatReview(res.data)
   },
 
   /**
-   * Admin: Approve or reject review
+   * Kiểm tra người dùng hiện tại có được đánh giá sản phẩm không
+   * (chỉ khách đã mua & nhận hàng, mỗi người 1 đánh giá)
    */
-  async toggleReviewApproval(reviewId: string): Promise<ProductReview> {
-    const all = await this.getAllReviewsAdmin()
-    const target = all.find((r) => r.id === reviewId)
-    const newApprovedState = target ? !target.approved : true
+  async getEligibility(productId: string): Promise<ReviewEligibility> {
+    const res = await api.get<ReviewEligibility>(`/reviews/product/${productId}/eligibility`)
+    return res.data
+  },
 
-    const res = await api.patch<BackendReview>(`/admin/reviews/${reviewId}/approve`, {
-      approved: newApprovedState,
-    })
+  /**
+   * Upload ảnh đính kèm đánh giá, trả về URL
+   */
+  async uploadImage(file: File): Promise<string> {
+    const fd = new FormData()
+    fd.append('image', file)
+    const res = await api.post<{ url: string }>('/reviews/upload', fd)
+    return res.data.url
+  },
+
+  /**
+   * Admin: danh sách đánh giá kèm tên/ảnh sản phẩm
+   */
+  async getAdminReviews(): Promise<AdminReview[]> {
+    const res = await api.get<BackendReview[]>('/admin/reviews?limit=100')
+    return (res.data || []).map((r) => ({
+      ...formatReview(r),
+      productName: r.product?.name,
+      productImage: r.product?.thumbnail || undefined,
+    }))
+  },
+
+  /**
+   * Admin: duyệt (hiển thị) hoặc ẩn đánh giá
+   */
+  async setApproval(reviewId: string, approved: boolean): Promise<ProductReview> {
+    const res = await api.patch<BackendReview>(`/admin/reviews/${reviewId}/approve`, { approved })
     return formatReview(res.data)
   },
 

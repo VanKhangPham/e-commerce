@@ -1,6 +1,11 @@
 node_modules
 dist
 .git
+.github
 .env
-.env.local
-/dist
+.env.*
+!.env.example
+backend
+*.log
+.vscode
+.idea

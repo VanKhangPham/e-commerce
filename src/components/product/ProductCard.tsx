@@ -1,9 +1,10 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { Heart, ShoppingBag, Star, Zap } from 'lucide-react'
+import { Heart, ShoppingBag, Star, Zap, GitCompareArrows } from 'lucide-react'
 import type { Product } from '@/types'
 import { formatCurrency } from '@/utils'
 import { useCartStore, useWishlistStore, useToastStore } from '@/store'
+import { useCompareStore } from '@/store/useCompareStore'
 
 interface ProductCardProps {
   product: Product
@@ -16,6 +17,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
   const { showToast } = useToastStore()
 
   const isFavorited = isInWishlist(product.id)
+  const isCompared = useCompareStore((s) => s.items.some((i) => i.id === product.id))
+  const toggleCompare = useCompareStore((s) => s.toggle)
+
+  const handleToggleCompare = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const res = toggleCompare(product)
+    if (res.error) showToast(res.error, 'warning')
+  }
 
   const handleToggleFavorite = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -76,6 +86,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             aria-label="Yêu thích"
           >
             <Heart className={`w-4 h-4 ${isFavorited ? 'fill-rose-600' : ''}`} />
+          </button>
+          <button
+            onClick={handleToggleCompare}
+            className={`absolute top-12 right-2.5 p-2 rounded-full transition-all duration-200 shadow-sm ${
+              isCompared ? 'bg-indigo-600 text-white' : 'bg-white/90 text-slate-400 hover:text-indigo-600 hover:bg-white'
+            }`}
+            title={isCompared ? 'Bỏ khỏi so sánh' : 'Thêm vào so sánh'}
+            aria-label={isCompared ? 'Bỏ khỏi so sánh' : 'Thêm vào so sánh'}
+            aria-pressed={isCompared}
+          >
+            <GitCompareArrows className="w-4 h-4" />
           </button>
         </div>
 
@@ -189,6 +210,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             aria-label="Yêu thích"
           >
             <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-rose-600' : ''}`} />
+          </button>
+          <button
+            onClick={handleToggleCompare}
+            className={`absolute top-12 right-2.5 p-2 rounded-full transition-all duration-200 shadow-sm ${
+              isCompared ? 'bg-indigo-600 text-white' : 'bg-white/90 text-slate-400 hover:text-indigo-600 hover:bg-white'
+            }`}
+            title={isCompared ? 'Bỏ khỏi so sánh' : 'Thêm vào so sánh'}
+            aria-label={isCompared ? 'Bỏ khỏi so sánh' : 'Thêm vào so sánh'}
+            aria-pressed={isCompared}
+          >
+            <GitCompareArrows className="w-3.5 h-3.5" />
           </button>
         </div>
 

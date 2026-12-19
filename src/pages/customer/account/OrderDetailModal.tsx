@@ -1,15 +1,17 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   X,
   Package,
   MapPin,
   CreditCard,
   ShoppingBag,
+  Truck,
+  ExternalLink,
 } from 'lucide-react'
 import type { Order, OrderStatus } from '@/types'
-import { formatCurrency, formatDate } from '@/utils'
+import { formatCurrency, formatDate, getCarrierName, getTrackingUrl } from '@/utils'
 import { useCartStore, useToastStore } from '@/store'
-import { productService } from '@/services'
+import { productService, paymentService } from '@/services'
 
 interface OrderDetailModalProps {
   order: Order | null
@@ -27,8 +29,26 @@ const statusBadgeMap: Record<OrderStatus, { text: string; bg: string; textCol: s
 export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, onClose }) => {
   const { addItem, openCartDrawer } = useCartStore()
   const { showToast } = useToastStore()
+  const [isPaying, setIsPaying] = useState(false)
 
   if (!order) return null
+
+  const trackingUrl = getTrackingUrl(order.shippingCarrier, order.trackingCode)
+  const canPayOnline =
+    (order.paymentMethod === 'vnpay' || order.paymentMethod === 'momo') &&
+    order.paymentStatus !== 'paid' &&
+    order.orderStatus !== 'cancelled'
+
+  const handlePayNow = async () => {
+    setIsPaying(true)
+    try {
+      const payUrl = await paymentService.createCheckout(order.id)
+      window.location.href = payUrl
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể tạo phiên thanh toán', 'error')
+      setIsPaying(false)
+    }
+  }
 
   const statusBadge = statusBadgeMap[order.orderStatus] || statusBadgeMap.pending
 
@@ -92,6 +112,30 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, onClo
             </span>
           </div>
 
+          {(order.trackingCode || order.shippingCarrier) && (
+            <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white border border-slate-200 text-xs">
+              <Truck className="w-4 h-4 text-indigo-600" />
+              <span className="text-slate-600">
+                {getCarrierName(order.shippingCarrier) || 'Đơn vị vận chuyển'}
+                {order.trackingCode && (
+                  <>
+                    {' '}· Mã vận đơn: <b className="text-slate-900 select-all">{order.trackingCode}</b>
+                  </>
+                )}
+              </span>
+              {trackingUrl && (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-auto flex items-center gap-1 font-bold text-indigo-600 hover:underline"
+                >
+                  Tra cứu hành trình <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          )}
+
           {/* Timeline events */}
           <div className="pt-2 border-t border-slate-200 space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -152,6 +196,15 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, onClo
             >
               {order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chờ thanh toán'}
             </span>
+            {canPayOnline && (
+              <button
+                onClick={handlePayNow}
+                disabled={isPaying}
+                className="block mt-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {isPaying ? 'Đang chuyển tới cổng thanh toán...' : 'Thanh toán ngay'}
+              </button>
+            )}
           </div>
         </div>
 

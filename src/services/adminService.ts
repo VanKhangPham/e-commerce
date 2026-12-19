@@ -15,6 +15,11 @@ export interface StoreSettings {
   notifyOrderEmail: boolean
   notifyLowStock: boolean
   notifyAdminTelegram: boolean
+  lowStockThreshold: number
+  bankBin: string | null
+  bankName: string | null
+  bankAccountNumber: string | null
+  bankAccountName: string | null
 }
 
 export interface DashboardStats {
@@ -23,6 +28,8 @@ export interface DashboardStats {
     totalOrders: number
     totalCustomers: number
     totalProducts: number
+    pendingOrders?: number
+    lowStockCount?: number
   }
   monthlyRevenue: Array<{ month: string; revenue: number }>
   categorySales: Array<{ name: string; sales: number; productCount: number }>
@@ -35,6 +42,8 @@ export interface DashboardStats {
     stock: number
   }>
   recentOrders: unknown[]
+  lowStockProducts?: Array<{ id: string; name: string; thumbnail: string; stock: number; soldCount: number }>
+  lowStockThreshold?: number
 }
 
 export const adminService = {

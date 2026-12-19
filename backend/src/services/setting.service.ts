@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.js';
+import { env } from '../config/env.js';
 
 export class SettingService {
   // 1. Get Store Settings
@@ -22,6 +23,31 @@ export class SettingService {
     }
 
     return setting;
+  }
+
+  // 1b. Cấu hình công khai cho khách: không lộ cờ thông báo nội bộ, ngưỡng tồn kho...
+  // VNPay/MoMo chỉ bật khi admin bật VÀ server đã cấu hình khoá cổng thanh toán.
+  static async getPublicSettings() {
+    const s = await this.getSettings();
+    const vnpayReady = Boolean(env.VNPAY_TMN_CODE && env.VNPAY_HASH_SECRET);
+    const momoReady = Boolean(env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY);
+    return {
+      storeName: s.storeName,
+      hotline: s.hotline,
+      email: s.email,
+      address: s.address,
+      slogan: s.slogan,
+      standardShippingFee: s.standardShippingFee,
+      freeShippingThreshold: s.freeShippingThreshold,
+      enableCOD: s.enableCOD,
+      enableBanking: s.enableBanking,
+      enableMoMo: s.enableMoMo && momoReady,
+      enableVNPay: s.enableVNPay && vnpayReady,
+      bankBin: s.bankBin,
+      bankName: s.bankName,
+      bankAccountNumber: s.bankAccountNumber,
+      bankAccountName: s.bankAccountName,
+    };
   }
 
   // 2. Submit Contact Message
@@ -48,16 +74,12 @@ export class SettingService {
     };
   }
 
-  // 3. Subscribe Newsletter
+  // 3. Subscribe Newsletter (bảng riêng, không trùng email)
   static async subscribeNewsletter(email: string) {
-    // Record contact message inquiry for newsletter
-    await prisma.contactMessage.create({
-      data: {
-        name: 'Đăng Ký Bản Tin',
-        email,
-        subject: 'Đăng Ký Nhận Bản Tin Khuyến Mãi',
-        message: `Khách hàng đăng ký nhận tin từ email: ${email}`,
-      },
+    await prisma.newsletterSubscriber.upsert({
+      where: { email: email.toLowerCase() },
+      update: { isActive: true },
+      create: { email: email.toLowerCase() },
     });
 
     return {

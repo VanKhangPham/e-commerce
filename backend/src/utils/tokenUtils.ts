@@ -1,11 +1,12 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { Role } from '@prisma/client';
 import { env } from '../config/env.js';
 
 export interface TokenPayload {
   userId: string;
   email: string;
-  role: 'USER' | 'ADMIN';
+  role: Role;
 }
 
 export const generateAccessToken = (payload: TokenPayload): string => {
@@ -17,6 +18,8 @@ export const generateAccessToken = (payload: TokenPayload): string => {
 export const generateRefreshToken = (payload: TokenPayload): string => {
   return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
     expiresIn: env.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    // jti ngẫu nhiên: tránh 2 token trùng nhau khi tạo trong cùng 1 giây (tokenHash là unique)
+    jwtid: crypto.randomUUID(),
   });
 };
 

@@ -15,12 +15,22 @@ import {
   ChevronRight,
   MessageSquare,
   Sparkles,
+  Bell,
+  GitCompareArrows,
+  ImagePlus,
+  X,
+  Lock,
 } from 'lucide-react'
 import { productService, reviewService } from '@/services'
-import type { Product, ProductReview, ProductVariant } from '@/types'
+import type { Product, ProductReview, ProductVariant, ReviewEligibility } from '@/types'
 import { ProductCard } from '@/components/product/ProductCard'
 import { formatCurrency, formatDate } from '@/utils'
 import { useCartStore, useWishlistStore, useToastStore, useAuthStore } from '@/store'
+import { useCompareStore } from '@/store/useCompareStore'
+import { Seo } from '@/components/seo/Seo'
+
+const MAX_REVIEW_IMAGES = 5
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>()
@@ -30,6 +40,8 @@ export const ProductDetailPage: React.FC = () => {
   const { toggleWishlist, isInWishlist } = useWishlistStore()
   const { showToast } = useToastStore()
   const { currentUser } = useAuthStore()
+  const toggleCompare = useCompareStore((s) => s.toggle)
+  const compareItems = useCompareStore((s) => s.items)
 
   // States
   const [product, setProduct] = useState<Product | null>(null)
@@ -47,6 +59,15 @@ export const ProductDetailPage: React.FC = () => {
   const [newRating, setNewRating] = useState(5)
   const [newComment, setNewComment] = useState('')
   const [isSubmittingReview, setIsSubmittingReview] = useState(false)
+  const [reviewImages, setReviewImages] = useState<string[]>([])
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null)
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null)
+
+  // Back-in-stock form
+  const [stockEmail, setStockEmail] = useState('')
+  const [isSubscribingStock, setIsSubscribingStock] = useState(false)
+  const [stockSubscribed, setStockSubscribed] = useState(false)
 
   // Fetch product data
   useEffect(() => {
@@ -80,7 +101,35 @@ export const ProductDetailPage: React.FC = () => {
 
     loadProductData()
     window.scrollTo({ top: 0, behavior: 'smooth' })
+    setReviewImages([])
+    setStockSubscribed(false)
   }, [slug])
+
+  // Quyền đánh giá: chỉ khách đã mua & nhận hàng
+  const productId = product?.id
+  const userId = currentUser?.id
+  useEffect(() => {
+    if (!productId || !userId) {
+      setEligibility(null)
+      return
+    }
+    let cancelled = false
+    reviewService
+      .getEligibility(productId)
+      .then((data) => {
+        if (!cancelled) setEligibility(data)
+      })
+      .catch(() => {
+        if (!cancelled) setEligibility(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [productId, userId])
+
+  useEffect(() => {
+    if (currentUser?.email) setStockEmail((prev) => prev || currentUser.email)
+  }, [currentUser?.email])
 
   if (isLoading) {
     return (
@@ -146,6 +195,65 @@ export const ProductDetailPage: React.FC = () => {
     showToast('Đã sao chép liên kết sản phẩm vào bộ nhớ tạm', 'info')
   }
 
+  const isCompared = compareItems.some((i) => i.id === product.id)
+
+  const handleToggleCompare = () => {
+    const result = toggleCompare(product)
+    if (result.error) {
+      showToast(result.error, 'error')
+    } else {
+      showToast(result.added ? 'Đã thêm vào danh sách so sánh' : 'Đã bỏ khỏi danh sách so sánh', 'info')
+    }
+  }
+
+  const handleSubscribeStock = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!stockEmail.trim()) return
+    setIsSubscribingStock(true)
+    try {
+      await productService.subscribeBackInStock(product.id, stockEmail.trim())
+      setStockSubscribed(true)
+      showToast('Chúng tôi sẽ gửi email ngay khi sản phẩm có hàng trở lại.', 'success')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể đăng ký lúc này', 'error')
+    } finally {
+      setIsSubscribingStock(false)
+    }
+  }
+
+  const handleReviewImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (files.length === 0) return
+
+    const slots = MAX_REVIEW_IMAGES - reviewImages.length
+    if (slots <= 0) {
+      showToast(`Tối đa ${MAX_REVIEW_IMAGES} ảnh cho mỗi đánh giá`, 'error')
+      return
+    }
+
+    setIsUploadingImage(true)
+    try {
+      const uploaded: string[] = []
+      for (const file of files.slice(0, slots)) {
+        if (!file.type.startsWith('image/')) {
+          showToast(`${file.name} không phải là ảnh`, 'error')
+          continue
+        }
+        if (file.size > MAX_IMAGE_SIZE) {
+          showToast(`${file.name} vượt quá 5MB`, 'error')
+          continue
+        }
+        uploaded.push(await reviewService.uploadImage(file))
+      }
+      setReviewImages((prev) => [...prev, ...uploaded].slice(0, MAX_REVIEW_IMAGES))
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Tải ảnh thất bại', 'error')
+    } finally {
+      setIsUploadingImage(false)
+    }
+  }
+
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newComment.trim()) return
@@ -159,21 +267,97 @@ export const ProductDetailPage: React.FC = () => {
         userAvatar: currentUser?.avatar,
         rating: newRating,
         comment: newComment.trim(),
-        orderVerified: !!currentUser,
+        orderVerified: true,
+        images: reviewImages,
       })
 
-      setReviews([added, ...reviews])
+      if (added.approved) {
+        setReviews([added, ...reviews])
+        showToast('Cảm ơn bạn! Đánh giá đã được ghi nhận thành công.', 'success')
+      } else {
+        showToast('Cảm ơn bạn! Đánh giá có ảnh sẽ hiển thị sau khi được duyệt.', 'success')
+      }
       setNewComment('')
-      showToast('Cảm ơn bạn! Đánh giá đã được ghi nhận thành công.', 'success')
-    } catch {
-      showToast('Không thể gửi đánh giá lúc này, vui lòng thử lại sau.', 'error')
+      setReviewImages([])
+      setEligibility((prev) => (prev ? { ...prev, canReview: false, hasReviewed: true } : prev))
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể gửi đánh giá lúc này, vui lòng thử lại sau.', 'error')
     } finally {
       setIsSubmittingReview(false)
     }
   }
 
+  const productJsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    image: [product.thumbnail, ...product.images].filter(Boolean),
+    description: product.shortDescription || product.description?.slice(0, 300),
+    sku: selectedVariant?.sku || product.id,
+    brand: { '@type': 'Brand', name: product.brand },
+    offers: {
+      '@type': 'Offer',
+      url: typeof window !== 'undefined' ? window.location.href : undefined,
+      priceCurrency: 'VND',
+      price: currentPrice,
+      availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+    },
+    ...(product.reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: product.rating,
+            reviewCount: product.reviewCount,
+          },
+        }
+      : {}),
+  }
+
+  const renderReviewSection = () => {
+    if (!currentUser) {
+      return (
+        <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs text-slate-600">
+            <Lock className="w-4 h-4 text-slate-400" />
+            <span>Đăng nhập để viết đánh giá cho sản phẩm bạn đã mua.</span>
+          </div>
+          <Link
+            to="/dang-nhap"
+            state={{ from: { pathname: `/san-pham/${product.slug}` } }}
+            className="px-5 py-2 bg-slate-900 text-white rounded-full text-xs font-bold hover:bg-slate-800"
+          >
+            Đăng nhập
+          </Link>
+        </div>
+      )
+    }
+
+    if (eligibility && !eligibility.canReview) {
+      return (
+        <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 text-xs text-slate-600 flex items-center gap-3">
+          <MessageSquare className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>
+            {eligibility.hasReviewed
+              ? 'Bạn đã đánh giá sản phẩm này. Cảm ơn bạn đã chia sẻ!'
+              : 'Chỉ khách hàng đã mua và nhận sản phẩm này mới có thể viết đánh giá.'}
+          </span>
+        </div>
+      )
+    }
+
+    return null
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <Seo
+        title={product.name}
+        description={product.shortDescription || product.description}
+        image={product.thumbnail}
+        type="product"
+        jsonLd={productJsonLd}
+      />
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-400 mb-6 flex-wrap">
         <Link to="/" className="hover:text-slate-700">Trang chủ</Link>
@@ -268,7 +452,11 @@ export const ProductDetailPage: React.FC = () => {
                 </span>
                 <span className="text-xs text-slate-400">Mã SKU: {selectedVariant?.sku || product.id}</span>
               </div>
-              <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
+              <span
+                className={`text-xs font-semibold flex items-center gap-1 ${
+                  product.stock > 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
                 <Check className="w-3.5 h-3.5" />
                 {product.stock > 0 ? `Còn hàng (${product.stock})` : 'Hết hàng'}
               </span>
@@ -424,6 +612,51 @@ export const ProductDetailPage: React.FC = () => {
                   <span>Mua Ngay Giao Tận Nơi</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={handleToggleCompare}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl border text-xs font-bold transition-colors ${
+                  isCompared
+                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                    : 'border-slate-200 text-slate-600 hover:border-slate-400'
+                }`}
+              >
+                <GitCompareArrows className="w-4 h-4" />
+                <span>{isCompared ? 'Đã thêm vào so sánh' : 'Thêm vào so sánh'}</span>
+              </button>
+
+              {product.stock === 0 && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                  <p className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+                    <Bell className="w-4 h-4" />
+                    Báo cho tôi khi có hàng
+                  </p>
+                  {stockSubscribed ? (
+                    <p className="text-xs text-amber-700">
+                      Đã đăng ký! Chúng tôi sẽ gửi email tới <b>{stockEmail}</b> khi sản phẩm có hàng trở lại.
+                    </p>
+                  ) : (
+                    <form onSubmit={handleSubscribeStock} className="flex gap-2">
+                      <input
+                        type="email"
+                        required
+                        value={stockEmail}
+                        onChange={(e) => setStockEmail(e.target.value)}
+                        placeholder="Email của bạn"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-amber-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isSubscribingStock}
+                        className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 disabled:opacity-50"
+                      >
+                        {isSubscribingStock ? 'Đang gửi...' : 'Đăng ký'}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -537,6 +770,8 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Submit New Review Form */}
+            {renderReviewSection()}
+            {currentUser && (!eligibility || eligibility.canReview) && (
             <form
               onSubmit={handleSubmitReview}
               className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-4"
@@ -578,14 +813,54 @@ export const ProductDetailPage: React.FC = () => {
                 className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 transition-all"
               />
 
+              {/* Review images */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  {reviewImages.map((url) => (
+                    <div key={url} className="relative w-16 h-16">
+                      <img src={url} alt="Ảnh đánh giá" className="w-16 h-16 rounded-xl object-cover border border-slate-200" />
+                      <button
+                        type="button"
+                        onClick={() => setReviewImages((prev) => prev.filter((u) => u !== url))}
+                        className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full bg-slate-900 text-white"
+                        aria-label="Xoá ảnh"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {reviewImages.length < MAX_REVIEW_IMAGES && (
+                    <label
+                      className={`w-16 h-16 rounded-xl border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 text-[10px] cursor-pointer hover:border-slate-500 ${
+                        isUploadingImage ? 'opacity-50 pointer-events-none' : ''
+                      }`}
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      <span>{isUploadingImage ? 'Đang tải' : 'Thêm ảnh'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={handleReviewImageChange}
+                      />
+                    </label>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Tối đa {MAX_REVIEW_IMAGES} ảnh, mỗi ảnh ≤ 5MB. Đánh giá có ảnh sẽ được duyệt trước khi hiển thị.
+                </p>
+              </div>
+
               <button
                 type="submit"
-                disabled={isSubmittingReview || !newComment.trim()}
+                disabled={isSubmittingReview || isUploadingImage || !newComment.trim()}
                 className="px-6 py-2.5 bg-slate-900 text-white rounded-full text-xs font-bold hover:bg-slate-800 disabled:opacity-50 transition-colors shadow-sm"
               >
                 {isSubmittingReview ? 'Đang gửi đánh giá...' : 'Gửi Đánh Giá Ngay'}
               </button>
             </form>
+            )}
 
             {/* Reviews List */}
             <div className="space-y-4">
@@ -629,6 +904,20 @@ export const ProductDetailPage: React.FC = () => {
                   <p className="text-xs text-slate-600 leading-relaxed pl-12">
                     {rev.comment}
                   </p>
+                  {rev.images && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pl-12">
+                      {rev.images.map((url) => (
+                        <button key={url} type="button" onClick={() => setLightboxImage(url)}>
+                          <img
+                            src={url}
+                            alt={`Ảnh đánh giá của ${rev.userName}`}
+                            loading="lazy"
+                            className="w-16 h-16 rounded-xl object-cover border border-slate-200 hover:opacity-80"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -658,6 +947,24 @@ export const ProductDetailPage: React.FC = () => {
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
+        </div>
+      )}
+
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+            aria-label="Đóng"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img src={lightboxImage} alt="Ảnh đánh giá" className="max-h-[85vh] max-w-full rounded-2xl" />
         </div>
       )}
     </div>

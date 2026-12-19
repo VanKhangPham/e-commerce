@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /tai-khoan
+Disallow: /gio-hang
+Disallow: /thanh-toan
+Disallow: /dang-nhap
+Disallow: /dang-ky
+Disallow: /tim-kiem
+
+# Sitemap do backend sinh tự động từ sản phẩm, danh mục, bài viết.
+# Google chấp nhận sitemap nằm ở domain khác khi khai báo trong robots.txt.
+# Đổi thành URL backend thật của bạn:
+Sitemap: https://api.your-domain.com/api/sitemap.xml

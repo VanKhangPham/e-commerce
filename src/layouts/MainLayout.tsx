@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, Suspense } from 'react'
 import { Outlet, useLocation, Link } from 'react-router-dom'
 import { LayoutDashboard } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
@@ -6,12 +6,26 @@ import { Footer } from '@/components/layout/Footer'
 import { CartDrawer } from '@/components/layout/CartDrawer'
 import { MobileMenu } from '@/components/layout/MobileMenu'
 import { ToastContainer } from '@/components/feedback/ToastContainer'
-import { useAuthStore } from '@/store'
+import { useAuthStore, useCartStore } from '@/store'
+import { contentService } from '@/services'
+import { CompareBar } from '@/components/product/CompareBar'
+import { canAccessAdmin } from '@/types'
 
 export const MainLayout: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const location = useLocation()
   const { role } = useAuthStore()
+
+  // Đồng bộ phí ship / ngưỡng freeship từ Cài đặt cửa hàng
+  const setShippingConfig = useCartStore((s) => s.setShippingConfig)
+  useEffect(() => {
+    contentService
+      .getStoreSettings()
+      .then((st) => setShippingConfig({ standardFee: st.standardShippingFee, freeThreshold: st.freeShippingThreshold }))
+      .catch(() => {
+        /* giữ giá trị mặc định */
+      })
+  }, [setShippingConfig])
 
   // Scroll to top on route changes
   useEffect(() => {
@@ -21,7 +35,7 @@ export const MainLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#FBFBFC] text-slate-800 font-sans">
       {/* Admin Quick Return Bar if Admin is browsing Storefront */}
-      {role === 'admin' && (
+      {canAccessAdmin(role) && (
         <div className="bg-slate-950 text-slate-200 text-xs px-4 py-2 border-b border-indigo-900/60 flex items-center justify-between sticky top-0 z-50">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -44,7 +58,9 @@ export const MainLayout: React.FC = () => {
 
       {/* Main Page Outlet */}
       <main className="flex-1 flex flex-col">
-        <Outlet />
+        <Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center" role="status" aria-label="Đang tải trang"><div className="w-8 h-8 border-[3px] border-slate-200 border-t-slate-900 rounded-full animate-spin" /></div>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Footer */}
@@ -52,6 +68,7 @@ export const MainLayout: React.FC = () => {
 
       {/* Slide-in Cart Drawer */}
       <CartDrawer />
+      <CompareBar />
 
       {/* Mobile Drawer Menu */}
       <MobileMenu

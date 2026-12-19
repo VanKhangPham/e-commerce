@@ -8,15 +8,17 @@ import {
   AlertTriangle,
   HelpCircle,
 } from 'lucide-react'
+import { Seo } from '@/components/seo/Seo'
 
 export const PolicyPage: React.FC = () => {
-  const { policyType } = useParams<{ policyType?: string }>()
+  const { type: policyType } = useParams<{ type?: string }>()
 
   // Active policy tab
   const [activeTab, setActiveTab] = useState<string>(policyType || 'bao-hanh')
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10 animate-in fade-in duration-200">
+      <Seo title="Chính sách" />
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">
