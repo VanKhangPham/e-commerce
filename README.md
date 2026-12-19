@@ -1,10 +1,10 @@
-# 🛒 NOVA Commerce — Nền Tảng Thương Mại Điện Tử Toàn Diện
+#  NOVA Commerce — Nền Tảng Thương Mại Điện Tử Toàn Diện
 
 NOVA Commerce là giải pháp thương mại điện tử full-stack hiện đại, được xây dựng với kiến trúc hướng dịch vụ, hiệu năng cao và độ bảo mật chuẩn doanh nghiệp. Dự án bao gồm giao diện khách hàng (Customer Storefront), hệ thống quản trị chuyên sâu (Admin Dashboard) và RESTful API backend hoàn chỉnh kết nối cơ sở dữ liệu PostgreSQL.
 
 ---
 
-## 🌟 Tính Năng Chính
+##  Tính Năng Chính
 
 ### 1. Dành cho Khách Hàng (Customer Storefront)
 - **Duyệt & Tìm kiếm:** Phân trang sản phẩm, lọc theo danh mục, mức giá, thương hiệu, đánh giá và tìm kiếm thông minh.
@@ -24,7 +24,7 @@ NOVA Commerce là giải pháp thương mại điện tử full-stack hiện đ�
 
 ---
 
-## 🛠️ Công Nghệ Sử Dụng
+##  Công Nghệ Sử Dụng
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, React Hook Form, Zod, Lucide React, Recharts.
 - **Backend:** Node.js, Express, TypeScript, Prisma ORM 5.22, PostgreSQL 16 (Docker).
@@ -33,7 +33,7 @@ NOVA Commerce là giải pháp thương mại điện tử full-stack hiện đ�
 
 ---
 
-## 🚀 Hướng Dẫn Khởi Chạy
+##  Hướng Dẫn Khởi Chạy
 
 ### Yêu Cầu Tiên Quyết
 - [Node.js](https://nodejs.org/) (phiên bản 18+ hoặc 20+)
@@ -108,20 +108,10 @@ npm run dev
 
 ---
 
-## 🔑 Tài Khoản Demo
-
-Hệ thống đã được thiết lập sẵn tài khoản mẫu để bạn trải nghiệm ngay lập tức:
-
-| Vai trò | Email đăng nhập | Mật khẩu | Quyền hạn |
-| :--- | :--- | :--- | :--- |
-| **Khách hàng** | `user@nova.vn` | `user123` | Mua hàng, giỏ hàng, đặt đơn, xem lịch sử đơn |
-| **Quản trị viên** | `admin@nova.vn` | `admin123` | Toàn quyền quản trị hệ thống tại `/admin` |
-
-*Khi đăng nhập tại trang `/dang-nhap`, hệ thống sẽ tự động nhận diện vai trò và chuyển hướng quản trị viên đến bảng điều khiển Admin hoặc khách hàng về trang chủ.*
 
 ---
 
-## 🧪 Kiểm Thử Tự Động (Automated Testing)
+##  Kiểm Thử Tự Động (Automated Testing)
 
 Dự án tích hợp bộ kiểm thử tự động toàn diện bao gồm:
 1. **Kiểm thử E2E (End-to-End):** Xác thực 23 luồng API chính từ đăng ký, đăng nhập, giỏ hàng, áp mã giảm giá, tạo đơn, hủy đơn, kiểm tra tồn kho cho đến duyệt đơn và khóa tài khoản từ phía Admin.
@@ -134,7 +124,7 @@ npm test
 
 ---
 
-## 💾 Quy Trình Sao Lưu & Khôi Phục (Backup & Restore)
+##  Quy Trình Sao Lưu & Khôi Phục (Backup & Restore)
 
 Hệ thống cung cấp sẵn các script sao lưu và phục hồi dữ liệu tự động:
 
@@ -149,7 +139,7 @@ Chi tiết xem tại [`backend/BACKUP_AND_RESTORE.md`](file:///backend/BACKUP_AN
 
 ---
 
-## 🏗️ Kiểm Tra & Đóng Gói (Production Build)
+##  Kiểm Tra & Đóng Gói (Production Build)
 
 - **Frontend Build:** `npm run build` (kiểm tra kiểu TypeScript và đóng gói Vite)
 - **Frontend Lint:** `npm run lint` (ESLint 9 với TypeScript ESLint)
